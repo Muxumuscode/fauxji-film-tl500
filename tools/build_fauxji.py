@@ -18,7 +18,7 @@ Put the five output files in the root of an SD card and power the camera on to f
 import hashlib, json, os, sys
 
 sys.path.insert(0, os.path.dirname(__file__))
-import fauxji, fauxji_ui, fauxji_rot, fauxji_layout, fuji_menu, fuji_lv, spid_files, spid_strings, sounds, bootscreen, badges, fauxji_playback
+import print_fx, fauxji, fauxji_ui, fauxji_rot, fauxji_layout, fuji_menu, fuji_lv, spid_files, spid_strings, sounds, bootscreen, badges, fauxji_playback
 
 ELF, ROM = 'EX1-DSP-SR-008264.elf', 'SPID.Rom'
 STOCK_SHA256 = {
@@ -32,15 +32,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PATCHES = os.path.join(HERE, '..', 'patches')
 
 
-LABEL_AT, LABEL = 0x792493, b'TL-F67\0\0'          # version string the camera shows (8 bytes; stock 'TL500-U'). TL-F67 = FAUXJI67 (1/30 floor, M meter zeroed on the -0.3 bias), the
-                                                   # build the plain output is byte-identical to (it said TL-F62 by mistake before)
-KNOWN_LABELS = (b'TL500-U\0', b'TL-F62\0\0', b'TL-F63\0\0', LABEL)  # what the label bytes may hold before it is set (stock, or the patch runs' older label)
+LABEL_AT, LABEL = 0x792493, b'TL-F68\0\0'          # version string the camera shows (8 bytes; stock 'TL500-U'). TL-F68 = FAUXJI68 (Print: aged white /
+                                                   # black / instant prints on the Smart Filter menu); TL-F67 = FAUXJI67 (1/30 floor, M meter zeroed on -0.3)
+KNOWN_LABELS = (b'TL500-U\0', b'TL-F62\0\0', b'TL-F63\0\0', b'TL-F67\0\0', LABEL)  # what the label bytes may hold before it is set (stock, or the patch runs' older label)
 
 
 DIAG_LABEL = b'TL-D06\0\0'                      # --diag-keys build: key numbers, dial events, file-list finder (tools/diag_probe.py)
 
 
-FILM_LABEL = b'TL-F67f\0'                       # --film build: film camera mode (film_mode), EXIF names (film_exif), ratchet (film_sound), stamp (film_stamp)
+FILM_LABEL = b'TL-F68f\0'                       # --film build: film camera mode (film_mode), EXIF names (film_exif), ratchet (film_sound), stamp (film_stamp)
 
 
 def build_elf(stock, diag_keys=False, film=False):
@@ -52,6 +52,7 @@ def build_elf(stock, diag_keys=False, film=False):
         b = bytes.fromhex(run['bytes'])
         d[run['offset']:run['offset'] + len(b)] = b
     d = bytearray(sounds.patch_elf(fauxji_rot.patch(fauxji_ui.patch(fauxji.patch(bytes(d))))))
+    d = bytearray(print_fx.patch(bytes(d)))                        # Print: the Smart Filter menu item bakes an aged print into the JPEG
     label = LABEL
     if diag_keys:
         d = bytearray(fauxji_ui.patch_diag(bytes(d)))
@@ -81,6 +82,7 @@ def build_rom(stock, film=False):
         ents, _ = spid_strings.read_table(d)
         changes = {int(i): (ents[int(i)][2] if t is None else t) for i, t in p['changes'].items()}
         d, _ = spid_strings.rewrite(d, changes)
+    d, _ = spid_strings.rewrite(d, print_fx.TEXT)                 # Smart Filter -> Print: White / Black / Instant
     if film:                                       # the scene picker is the film picker: films' names and blurbs on the 12 cards
         import film_mode, film_mode_art
         d, _ = spid_strings.rewrite(d, {**film_mode.card_strings([t[1] for t in film_mode_art.INFO]), **film_mode.DISPLAY_TEXT})
