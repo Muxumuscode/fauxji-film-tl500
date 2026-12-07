@@ -157,25 +157,24 @@ class CPU:
                 raise Exception('unsupported %s %s at %x' % (i.mnemonic, i.op_str, pc))
 
 
-def case(w, h, mode, seed=1):
+def case(w, h, mode, seed=1, S=None, R=None, x0=0, y0=0, expect_print=True):
+    """The photo is a w x h window at (x0, y0) of an S-byte-row, R-row buffer (the camera: 3648 x 2736 in 3840 x 2756)."""
+    S = S or w
+    R = R or h
     rnd = random.Random(seed)
     blob, lab = P.code()
-    MEM = 0x10000000
     c = CPU()
-    c.map(MEM, 0x100000 + 2 * w * h)
-    code_at = MEM + 0x1000
-    # relocate: the code is position-dependent only through its literal pool (absolute table addresses), so load it at CODE_AT
-    c.map(P.CODE_AT - 0x80000, 0x100000 + 2 * w * h + 0x80000)
+    # the code is position-dependent only through its literal pool (absolute table addresses), so load it at CODE_AT
+    c.map(P.CODE_AT - 0x80000, 0x100000 + 2 * S * R + 0x80000)
     c.mem[0x80000:0x80000 + len(blob)] = blob
     img = P.CODE_AT + 0x40000                                 # image record
-    ui = P.CODE_AT + 0x41000                                  # fake UI cache: only the Print value is read
     Yb = P.CODE_AT + 0x50000
-    UVb = Yb + w * h
-    Y = bytearray(rnd.randrange(256) for _ in range(w * h))
-    UV = bytearray(rnd.randrange(256) for _ in range(w * h))
-    c.mem[Yb - c.base:Yb - c.base + w * h] = Y
-    c.mem[UVb - c.base:UVb - c.base + w * h] = UV
-    for off, v in ((0, w), (4, h), (0x18, Yb), (0x28, 2)):
+    UVb = Yb + S * R
+    Yall = bytearray(rnd.randrange(256) for _ in range(S * R))
+    UVall = bytearray(rnd.randrange(256) for _ in range(S * R))
+    c.mem[Yb - c.base:Yb - c.base + S * R] = Yall
+    c.mem[UVb - c.base:UVb - c.base + S * R] = UVall
+    for off, v in ((0, S), (4, R), (8, w), (0xC, x0), (0x10, h), (0x14, y0), (0x18, Yb), (0x28, 2)):
         c.wr32(img + off, v)
     c.writes.clear()
     # call printfx directly with the mode, then check the hook's own path separately
@@ -188,12 +187,18 @@ def case(w, h, mode, seed=1):
     bad = []
     if c.r[4:12] != keep or c.r[13] != P.CODE_AT + 0x3F000:
         bad.append('registers / stack not restored')
-    P.model(Y, UV, w, h, mode)
-    gotY = c.mem[Yb - c.base:Yb - c.base + w * h]
-    gotUV = c.mem[UVb - c.base:UVb - c.base + w * h]
-    if gotY != Y: bad.append('Y differs at %d bytes' % sum(a != b for a, b in zip(gotY, Y)))
-    if gotUV != UV: bad.append('UV differs at %d bytes' % sum(a != b for a, b in zip(gotUV, UV)))
-    stray = [a for a in c.writes if not (Yb <= a < UVb + w * h) and not (P.CODE_AT + 0x3E000 <= a < P.CODE_AT + 0x3F000)]
+    # the model works on the window as its own w x h image; everything outside the window must stay as it was
+    if expect_print:
+        Ywin, UVwin = (bytearray(b''.join(bytes(p[(y0 + y) * S + x0:(y0 + y) * S + x0 + w]) for y in range(h))) for p in (Yall, UVall))
+        P.model(Ywin, UVwin, w, h, mode)
+        for plane, win in ((Yall, Ywin), (UVall, UVwin)):
+            for y in range(h):
+                plane[(y0 + y) * S + x0:(y0 + y) * S + x0 + w] = win[y * w:(y + 1) * w]
+    gotY = c.mem[Yb - c.base:Yb - c.base + S * R]
+    gotUV = c.mem[UVb - c.base:UVb - c.base + S * R]
+    if gotY != Yall: bad.append('Y differs at %d bytes' % sum(a != b for a, b in zip(gotY, Yall)))
+    if gotUV != UVall: bad.append('UV differs at %d bytes' % sum(a != b for a, b in zip(gotUV, UVall)))
+    stray = [a for a in c.writes if not (Yb <= a < UVb + S * R) and not (P.CODE_AT + 0x3E000 <= a < P.CODE_AT + 0x3F000)]
     if stray: bad.append('%d writes outside the planes and the stack, first %x' % (len(stray), stray[0]))
     return bad
 
@@ -211,6 +216,7 @@ def hook_case(value):
     info = P.CODE_AT + 0x40000                                # capture info: image record at +0xA8, flags at +0x1C8
     Yb = P.CODE_AT + 0x50000
     c.wr32(info + P.IMAGE_OFF, w); c.wr32(info + P.IMAGE_OFF + 4, h)
+    c.wr32(info + P.IMAGE_OFF + 8, w); c.wr32(info + P.IMAGE_OFF + 0x10, h)
     c.wr32(info + P.IMAGE_OFF + 0x18, Yb); c.wr32(info + P.IMAGE_OFF + 0x28, 2)
     c.wr32(info + 0x1C8, 0x00400123)
     for k in range(w * h):
@@ -246,6 +252,17 @@ if __name__ == '__main__':
     bad = case(400, 300, P.FILM, seed=7)                       # big enough for rounded hole corners (radius 4 px)
     total += len(bad)
     print('400x300 35mm     %s' % ('ok' if not bad else '; '.join(bad)))
+    # the camera's layout: the photo is a window of a wider (and taller) buffer; at 0,0 like a full-size photo, and moved (digital zoom)
+    for (w, h, S, R, x0, y0) in ((192, 144, 208, 152, 0, 0), (160, 128, 216, 140, 28, 6)):
+        for mode in (P.WHITE, P.FILM):
+            bad = case(w, h, mode, seed=w + mode, S=S, R=R, x0=x0, y0=y0)
+            total += len(bad)
+            print('%dx%d in %dx%d at %d,%d %-6s %s' % (w, h, S, R, x0, y0, NAME[mode], 'ok' if not bad else '; '.join(bad)))
+    # a window that does not fit, or a row not on a word boundary: the photo is left alone
+    for (w, h, S, R, x0, y0) in ((160, 128, 176, 128, 20, 0), (160, 128, 162, 128, 0, 0), (160, 128, 160, 130, 0, 4)):
+        bad = case(w, h, P.WHITE, seed=3, S=S, R=R, x0=x0, y0=y0, expect_print=False)
+        total += len(bad)
+        print('%dx%d in %dx%d at %d,%d refused %s' % (w, h, S, R, x0, y0, 'ok' if not bad else '; '.join(bad)))
     for v in (0, 1, 2, 3, 4, 200):
         bad = hook_case(v)
         total += len(bad)

@@ -32,15 +32,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PATCHES = os.path.join(HERE, '..', 'patches')
 
 
-LABEL_AT, LABEL = 0x792493, b'TL-F68\0\0'          # version string the camera shows (8 bytes; stock 'TL500-U'). TL-F68 = FAUXJI68 (Print: aged white /
-                                                   # black / instant prints on the Smart Filter menu); TL-F67 = FAUXJI67 (1/30 floor, M meter zeroed on -0.3)
-KNOWN_LABELS = (b'TL500-U\0', b'TL-F62\0\0', b'TL-F63\0\0', b'TL-F67\0\0', LABEL)  # what the label bytes may hold before it is set (stock, or the patch runs' older label)
+LABEL_AT, LABEL = 0x792493, b'TL-F69\0\0'          # version string the camera shows (8 bytes; stock 'TL500-U'). TL-F69 = FAUXJI69 (Print framed on the
+                                                   # photo's own size, not the 3840 buffer); TL-F68 = Print (aged white / black / 35mm prints, Smart Filter menu)
+KNOWN_LABELS = (b'TL500-U\0', b'TL-F62\0\0', b'TL-F63\0\0', b'TL-F67\0\0', b'TL-F68\0\0', LABEL)  # what the label bytes may hold before it is set (stock, or the patch runs' older label)
 
 
 DIAG_LABEL = b'TL-D06\0\0'                      # --diag-keys build: key numbers, dial events, file-list finder (tools/diag_probe.py)
 
 
-FILM_LABEL = b'TL-F68f\0'                       # --film build: film camera mode (film_mode), EXIF names (film_exif), ratchet (film_sound), stamp (film_stamp)
+FILM_LABEL = b'TL-F69f\0'                       # --film build: film camera mode (film_mode), EXIF names (film_exif), ratchet (film_sound), stamp (film_stamp)
 
 
 def build_elf(stock, diag_keys=False, film=False):
@@ -82,7 +82,7 @@ def build_rom(stock, film=False):
         ents, _ = spid_strings.read_table(d)
         changes = {int(i): (ents[int(i)][2] if t is None else t) for i, t in p['changes'].items()}
         d, _ = spid_strings.rewrite(d, changes)
-    d, _ = spid_strings.rewrite(d, print_fx.TEXT)                 # Smart Filter -> Print: White / Black / Instant
+    d, _ = spid_strings.rewrite(d, print_fx.TEXT)                 # Smart Filter -> Print: White / Black / 35mm
     if film:                                       # the scene picker is the film picker: films' names and blurbs on the 12 cards
         import film_mode, film_mode_art
         d, _ = spid_strings.rewrite(d, {**film_mode.card_strings([t[1] for t in film_mode_art.INFO]), **film_mode.DISPLAY_TEXT})

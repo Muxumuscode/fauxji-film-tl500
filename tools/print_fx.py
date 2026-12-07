@@ -13,8 +13,11 @@ How (static research, stock 008264):
     filters never run, and the places that let a filter switch other things off are made to read 0: the Photo-Style apply
     0xC04D1538 skipped the film look whenever a filter was set, 0xC04CDBDC and 0xC04D2820 cleared two other settings.
   * The finished photo before JPEG encoding is where the date stamp is drawn: the capture code 0xC03C5B70 calls the imprint with
-    image = capture info + 0xA8 (tools/film_stamp.py). That image record holds width [+0], height [+4], the Y plane [+0x18] and the
-    format [+0x28] (2 = Y plane then a full-size interleaved U/V plane, as the stamp's blitter writes it). `printhook` replaces the
+    image = capture info + 0xA8 (tools/film_stamp.py). That image record holds the buffer's bytes a row [+0] and rows [+4], the photo
+    as a window of it: width [+8] at x [+0xC], height [+0x10] at y [+0x14] (the capture code 0xC03C5A80 fills them from the size and
+    zoom tables 0xC079EBF4 / 0xC079ED84: a 3648 x 2736 photo sits at 0, 0 in a 3840-byte row, the JPEG keeps only the window), the Y
+    plane [+0x18] and the format [+0x28] (2 = Y plane then a full-size interleaved U/V plane at Y + [+0] * [+4], as the stamp's blitter
+    writes it). The first camera test used [+0] as the width and centred the print on 3840 columns: the right frame was cut off. `printhook` replaces the
     `ldr lr, [r8, #0x1c8]` just before the stamp check (0xC03C5C4C), so the print is made first and the date goes on top of it.
   * `printfx`, in place, in one buffer:
       1. shrink: every output pixel is a bilinear mix of four source pixels (8-bit weights), put through the aged-print tables
@@ -176,7 +179,7 @@ def mov_pc_lr(cond=AL): return (cond << 28) | 0x01A0F00E
 
 # stack frame of printfx
 (F_W, F_H, F_DW, F_DH, F_OX, F_OY, F_YP, F_UVP, F_STEPY, F_STEPX, F_STEPC, F_ROW, F_YACC, F_PLANE, F_MODE, F_YCOL, F_UVCOL, F_P,
- F_HW2, F_HH, F_GAP, F_R, F_XS, F_BSTART, F_T0, F_T1, F_T2) = range(0, 108, 4)
+ F_HW2, F_HH, F_GAP, F_R, F_XS, F_BSTART, F_T0, F_T1, F_T2, F_S) = range(0, 112, 4)          # F_S: bytes a row in the buffer
 FRAME_SIZE = 112
 PH_YLUT, PH_ULUT, PH_CORNER = 0xFFFF0001, 0xFFFF0002, 0xFFFF0003      # table literals, patched after the first build
 
@@ -200,7 +203,7 @@ def scale(a, uv):
     a.w(add_i(R11, R7, 256), ldr(R5, SP, F_STEPC if uv else F_STEPX))
     a.label('sc_row_' + n)
     a.w(ldr(IP, SP, F_YACC), lsr_i(R6, IP, 8), and_i(R6, R6, 255), lsr_i(IP, IP, 16))                 # r6 = fy, ip = source row
-    a.w(ldr(R1, SP, F_W), mul(R0, R1, IP), ldr(R3, SP, F_PLANE), dp_r(ADD, R0, R3, R0))              # r0 = source row 0
+    a.w(ldr(R1, SP, F_S), mul(R0, R1, IP), ldr(R3, SP, F_PLANE), dp_r(ADD, R0, R3, R0))              # r0 = source row 0
     a.w(ldr(IP, SP, F_ROW), mul(R2, R1, IP), dp_r(ADD, R2, R3, R2))                                  # r2 = output row
     a.w(ldr(R3, SP, F_DW), dp_r(ADD, R3, R2, R3), mov_i(R4, 0))                                      # r3 = its end, r4 = x (16.16)
     a.label('sc_px_' + n)
@@ -222,7 +225,7 @@ def scale(a, uv):
 def move(a, plane):
     """Move the shrunk dw x dh block from the top-left corner to (ox, oy), last row and last word first."""
     n = str(plane)
-    a.w(ldr(R0, SP, F_OY), ldr(R1, SP, F_W), mul(R2, R1, R0), ldr(R0, SP, F_OX), dp_r(ADD, R2, R2, R0))   # r2 = distance
+    a.w(ldr(R0, SP, F_OY), ldr(R1, SP, F_S), mul(R2, R1, R0), ldr(R0, SP, F_OX), dp_r(ADD, R2, R2, R0))   # r2 = distance
     a.w(ldr(R4, SP, F_DH), ldr(R7, SP, plane))
     a.label('mv_row_' + n)
     a.w(sub_i(R4, R4, 1), mul(R5, R1, R4), dp_r(ADD, R5, R7, R5), dp_r(ADD, R6, R5, R2))
@@ -254,13 +257,24 @@ def code():
     a.w(push(0x4FF0), sub_i(SP, SP, FRAME_SIZE))           # push {r4-r11, lr}
     a.w(ldr(R2, R0, 0x28), cmp_i(R2, 2))
     a.b(NE, 'pf_out')                                      # not the Y + UV layout: leave the photo alone
-    a.w(ldr(R4, R0, 0), ldr(R5, R0, 4), ldr(R6, R0, 0x18))
-    for reg, lim, cond in ((R4, 128, LO), (R5, 128, LO), (R4, 4096, HS), (R5, 4096, HS)):
+    # the photo is a window of the buffer: width [+8] at x [+0xC], height [+0x10] at y [+0x14]; the buffer is [+0] bytes a row
+    # (3840 for a 3648 photo) and [+4] rows, its U/V plane at Y + [+0] * [+4]
+    a.w(ldr(R4, R0, 8), ldr(R5, R0, 0x10), ldr(R6, R0, 0x18), ldr(R7, R0, 0), ldr(R8, R0, 4), ldr(R9, R0, 0xC), ldr(R10, R0, 0x14))
+    for reg, lim, cond in ((R4, 128, LO), (R5, 128, LO), (R4, 4096, HS), (R5, 4096, HS), (R9, 4096, HS), (R10, 4096, HS),
+                           (R7, 8192, HS), (R8, 8192, HS)):
         a.w(cmp_i(reg, lim))
-        a.b(cond, 'pf_out')                                # 128 .. 4095 pixels each way
+        a.b(cond, 'pf_out')                                # 128 .. 4095 pixels each way, the window and the buffer in range
     a.w(tst_i(R4, 7))
     a.b(NE, 'pf_out')                                      # width a multiple of 8
-    a.w(str_(R4, SP, F_W), str_(R5, SP, F_H), str_(R6, SP, F_YP), mul(R7, R4, R5), dp_r(ADD, R7, R6, R7), str_(R7, SP, F_UVP))
+    a.w(dp_r(ORR, R11, R7, R9), tst_i(R11, 3))
+    a.b(NE, 'pf_out')                                      # rows and the window's x on word boundaries
+    a.w(dp_r(ADD, R11, R9, R4), cmp_r(R11, R7))
+    a.b(HI, 'pf_out')                                      # x + width inside the row
+    a.w(dp_r(ADD, R11, R10, R5), cmp_r(R11, R8))
+    a.b(HI, 'pf_out')                                      # y + height inside the buffer
+    a.w(mul(R11, R10, R7), dp_r(ADD, R11, R11, R9))                                                    # window start: y * row + x
+    a.w(mul(R2, R7, R8), dp_r(ADD, R2, R6, R2), dp_r(ADD, R2, R2, R11), dp_r(ADD, R6, R6, R11))       # U/V and Y of the window
+    a.w(str_(R4, SP, F_W), str_(R5, SP, F_H), str_(R6, SP, F_YP), str_(R2, SP, F_UVP), str_(R7, SP, F_S))
     a.w(str_(R1, SP, F_MODE))
     for mode, (yc, uc, vc, k) in FRAME.items():
         a.w(cmp_i(R1, mode))
@@ -294,7 +308,7 @@ def code():
     move(a, F_UVP)
 
     # frame: rows 0..oy, the side bars for oy..oy+dh, rows oy+dh..h
-    a.w(ldr(R6, SP, F_YP), ldr(R8, SP, F_UVP), ldr(R9, SP, F_YCOL), ldr(R1, SP, F_UVCOL), ldr(R4, SP, F_W))
+    a.w(ldr(R6, SP, F_YP), ldr(R8, SP, F_UVP), ldr(R9, SP, F_YCOL), ldr(R1, SP, F_UVCOL), ldr(R4, SP, F_S), ldr(R7, SP, F_W))
     a.w(ldr(R0, SP, F_OY), mul(R5, R4, R0), str_(R5, SP, F_T0))                                       # end of the top band
     a.w(ldr(R3, SP, F_DH), dp_r(ADD, R0, R0, R3), mul(R5, R4, R0), str_(R5, SP, F_T1))                 # start of the bottom band
     a.w(ldr(R0, SP, F_H), mul(R5, R4, R0), str_(R5, SP, F_T2))                                        # N
@@ -302,7 +316,7 @@ def code():
     a.label('pf_top')
     a.w(ldr(R3, SP, F_T0), cmp_r(R2, R3))
     a.b(HS, 'pf_mid')
-    a.w(mov_i(R3, 0), mov_r(IP, R4))
+    a.w(mov_i(R3, 0), mov_r(IP, R7))
     a.b(AL, 'span', link=True)
     a.w(dp_r(ADD, R2, R2, R4))
     a.b(AL, 'pf_top')
@@ -311,14 +325,14 @@ def code():
     a.b(HS, 'pf_bot')
     a.w(mov_i(R3, 0), mov_r(IP, R0))
     a.b(AL, 'span', link=True)
-    a.w(dp_r(SUB, R3, R4, R0), mov_r(IP, R4))
+    a.w(dp_r(SUB, R3, R7, R0), mov_r(IP, R7))
     a.b(AL, 'span', link=True)
     a.w(dp_r(ADD, R2, R2, R4))
     a.b(AL, 'pf_mid')
     a.label('pf_bot')
     a.w(ldr(R3, SP, F_T2), cmp_r(R2, R3))
     a.b(HS, 'pf_holes')
-    a.w(mov_i(R3, 0), mov_r(IP, R4))
+    a.w(mov_i(R3, 0), mov_r(IP, R7))
     a.b(AL, 'span', link=True)
     a.w(dp_r(ADD, R2, R2, R4))
     a.b(AL, 'pf_bot')
@@ -352,7 +366,7 @@ def code():
         a.lit(R3, PH_CORNER)
         a.w(ldrb_r(R7, R3, R0), ldr(R10, SP, F_R), mul(R7, R10, R7), lsr_i(R7, R7, 8))                  # inset
         a.label('ho_flat' + n)
-        a.w(ldr(R2, SP, F_BSTART), dp_r(ADD, R2, R2, R4), ldr(R0, SP, F_W), mul(R2, R0, R2))             # row offset
+        a.w(ldr(R2, SP, F_BSTART), dp_r(ADD, R2, R2, R4), ldr(R0, SP, F_S), mul(R2, R0, R2))             # row offset
         a.w(ldr(R5, SP, F_XS))
         a.label('ho_x' + n)
         a.w(ldr(R0, SP, F_HW2), dp_r(SUB, R3, R5, R0), dp_r(ADD, R3, R3, R7), add_i(R3, R3, 2), bic_i(R3, R3, 3))

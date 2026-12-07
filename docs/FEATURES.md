@@ -355,6 +355,16 @@ camera: which of the two name groups the menu shows, the time per shot (one bili
 the review / playback picture shows the frame, and where the film build's date stamp lands (it is placed on the full frame, so it may sit
 on the border).
 
+**FAUXJI69 (`TL-F69` / `TL-F69f`, 6 Dec 2026, built, NOT yet flashed): Print framed on the photo's own size.** Owner (TL-F68f, shots
+SAM_0971-0976): White / Black frames only on the top, left and bottom; the 35mm strip off-centre. Measured on the JPEGs: the picture
+started at x = 120 (not 112) and the 35mm picture was 2872 wide (not 2728), which fits a 3840-wide image exactly. The image record's
+[+0] is the buffer's bytes a row (3840), not the photo width: the capture code (0xC03C5A80) fills [+8] width, [+0xC] x, [+0x10] height,
+[+0x14] y from the size table 0xC079EBF4 (3840, 3712, 2756, 3648, 2736, ...) and the zoom-crop table 0xC079ED84 (no zoom: 3648 x 2736
+at 0, 0), and the JPEG keeps only that window. The date stamp already places itself with [+8] / [+0x10]. printfx now works on the window
+(row step [+0], U/V plane at Y + [+0] * [+4]) and leaves the photo alone if the window does not fit the buffer or is not word aligned.
+Vertical sizes were right (84 / 344 px). No stray number was found in the six JPEGs or their embedded previews (to ask the owner where
+it shows). Test: `python tools/test_print.py` adds window-in-buffer cases (also off 0, 0, as with digital zoom) and refusals; bad 0.
+
 **FAUXJI67 (`TL-F67` plain, `TL-F67f` with `--film`, 16 Nov 2026, flashed, owner: the M meter reads 0 now): the manual meter is zeroed on the -0.3 EV bias.**
 Owner: in M the meter needle sat at -0.3 for a correct exposure. The bias (AE_BIAS, through AeSystemEVCSetToAeEVCShift) moves the exposure in
 every mode, but the manual meter reads AE out-info 0xC (exposure minus metered, 1/16 EV, via 0xC03EE5A4) without it. `mdev` (0xC04268A0, dead
