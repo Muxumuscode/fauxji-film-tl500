@@ -69,6 +69,8 @@ ITEM44_DRAW = 0xC04B7BB8
 TILT_ENABLED = False           # FAUXJI63: the shooting-mode tilt tag (Auto, Auto+, manual, indicator, VIDEO hook) is off
 TILT_FORCE = 0xC04262F0        # fauxji_rot: forget the cached text, then TILT_DRAW (used after a name pop-up ends)
 TILT_DRAW = 0xC04262F8         # fauxji_rot: draws the tilt indicator, else the stock help text (r0 = value)
+# (with TILT_ENABLED off nothing branches to TILT_FORCE / TILT_DRAW, and the --film build puts film_exif's EXIF text there,
+#  film_exif.CODE_AT: turning the tilt tag back on needs that text moved first)
 KEY_CALL = (0xC04C1938, 0xC04DE310)           # `bl 0xC04DE310` at the dispatcher's start
 FILM_KEY = 14
 # 2-second hide: the control timer service start(id, ms, cb, arg) 0xC048F3EC / cancel(id)

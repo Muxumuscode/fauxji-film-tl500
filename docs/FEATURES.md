@@ -355,7 +355,7 @@ camera: which of the two name groups the menu shows, the time per shot (one bili
 the review / playback picture shows the frame, and where the film build's date stamp lands (it is placed on the full frame, so it may sit
 on the border).
 
-**FAUXJI75 (`TL-F75` / `TL-F75f`, 7 Dec 2026, built, NOT yet flashed): the AE-L film key rests 0.4 s after each change.** Owner (TL-F74,
+**FAUXJI75 (`TL-F75` / `TL-F75f`, 7 Dec 2026, flashed (TL-F75f), owner: "everything seems to be all right now"): the AE-L film key rests 0.4 s after each change.** Owner (TL-F74,
 SAM_0990-1003 in A and M): every look now right with Print on (ACROS black and white, names and colours match), but once a press did not
 take and once the camera froze while the AE-L button was pressed fast (the clock then read 2010, so the battery came out). Each press runs
 the whole commit (setUiValue, apply, mask refresh, GUI event, both notifications, name pop-up, icon redraw, toast) and the image pipeline is

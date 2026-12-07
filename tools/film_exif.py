@@ -112,6 +112,7 @@ def blob(label):
 def patch(d, label):
     """Apply to a film-build .elf (after film_mode.patch, which places its helpers in R4 before NAMES_AT)."""
     import film_mode
+    assert not ui.TILT_ENABLED and CODE_AT <= ui.TILT_FORCE < CODE_END, 'the EXIF text sits on the tilt entry points: tilt tag must stay off'
     d = bytearray(d)
     blocks, lab = blob(label)
     h_end = film_mode.base_r4() + len(film_mode.blob()[0][1][1])
