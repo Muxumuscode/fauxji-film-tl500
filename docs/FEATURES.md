@@ -355,6 +355,12 @@ camera: which of the two name groups the menu shows, the time per shot (one bili
 the review / playback picture shows the frame, and where the film build's date stamp lands (it is placed on the full frame, so it may sit
 on the border).
 
+**FAUXJI70 (`TL-F70` / `TL-F70f`, 6 Dec 2026, built, NOT yet flashed): White / Black crop instead of shrinking.** Owner: fine with
+losing ~6 % to the frame if shrinking is slow. White / Black now paint an even 84 px border (31/1024 of the height) on all four sides over
+the photo's edges and put the inside through the print tables where it lies, a word at a time (`tint`): one uncached read and write per
+4 bytes instead of four reads per byte plus a full move, and no resampling softness. 3648x2736 keeps 3480x2568 (95.4 % wide, 93.9 %
+high). 35mm still shrinks (cropping it would lose a quarter each way). Includes the FAUXJI69 window fix. Test: bad 0.
+
 **FAUXJI69 (`TL-F69` / `TL-F69f`, 6 Dec 2026, built, NOT yet flashed): Print framed on the photo's own size.** Owner (TL-F68f, shots
 SAM_0971-0976): White / Black frames only on the top, left and bottom; the 35mm strip off-centre. Measured on the JPEGs: the picture
 started at x = 120 (not 112) and the 35mm picture was 2872 wide (not 2728), which fits a 3840-wide image exactly. The image record's

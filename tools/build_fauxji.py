@@ -32,15 +32,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PATCHES = os.path.join(HERE, '..', 'patches')
 
 
-LABEL_AT, LABEL = 0x792493, b'TL-F69\0\0'          # version string the camera shows (8 bytes; stock 'TL500-U'). TL-F69 = FAUXJI69 (Print framed on the
-                                                   # photo's own size, not the 3840 buffer); TL-F68 = Print (aged white / black / 35mm prints, Smart Filter menu)
-KNOWN_LABELS = (b'TL500-U\0', b'TL-F62\0\0', b'TL-F63\0\0', b'TL-F67\0\0', b'TL-F68\0\0', LABEL)  # what the label bytes may hold before it is set (stock, or the patch runs' older label)
+LABEL_AT, LABEL = 0x792493, b'TL-F70\0\0'          # version string the camera shows (8 bytes; stock 'TL500-U'). TL-F70 = FAUXJI70 (White / Black
+                                                   # prints crop with an even border); TL-F69 = Print framed on the photo's own size; TL-F68 = Print
+KNOWN_LABELS = (b'TL500-U\0', b'TL-F62\0\0', b'TL-F63\0\0', b'TL-F67\0\0', b'TL-F68\0\0', b'TL-F69\0\0', LABEL)  # what the label bytes may hold before it is set (stock, or the patch runs' older label)
 
 
 DIAG_LABEL = b'TL-D06\0\0'                      # --diag-keys build: key numbers, dial events, file-list finder (tools/diag_probe.py)
 
 
-FILM_LABEL = b'TL-F69f\0'                       # --film build: film camera mode (film_mode), EXIF names (film_exif), ratchet (film_sound), stamp (film_stamp)
+FILM_LABEL = b'TL-F70f\0'                       # --film build: film camera mode (film_mode), EXIF names (film_exif), ratchet (film_sound), stamp (film_stamp)
 
 
 def build_elf(stock, diag_keys=False, film=False):

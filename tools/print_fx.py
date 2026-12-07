@@ -1,8 +1,9 @@
 """PRINT: Sajin Genzo-style prints straight out of the camera, in every mode (build_fauxji.py, plain and --film).
 
 The Smart Filter menu item becomes "Print": Normal / White / Black / 35mm. Every print is aged (lifted blacks, softer highlights,
-faded and warmer colour) and framed. The whole photo is shrunk to fit inside the frame, nothing is cropped: a thin white or black
-border, or a 35 mm film strip (black film edges with sprocket holes along the long sides, like a scan of the negative). None of the
+faded and warmer colour) and framed. White / Black: a thin border, the same all round, painted over the photo's edges (about 3 % a side
+is covered; the owner chose this over shrinking, it is faster and keeps the photo sharp). 35mm: the whole photo is shrunk into a 35 mm
+film strip (black film edges with sprocket holes along the long sides, like a scan of the negative). None of the
 frames has a "top", so they look right whichever way the camera was held. Only the JPEG is printed; a RAW stays as it was. The setting
 is the camera's own, so it is kept when the camera is switched off.
 
@@ -19,14 +20,15 @@ How (static research, stock 008264):
     plane [+0x18] and the format [+0x28] (2 = Y plane then a full-size interleaved U/V plane at Y + [+0] * [+4], as the stamp's blitter
     writes it). The first camera test used [+0] as the width and centred the print on 3840 columns: the right frame was cut off. `printhook` replaces the
     `ldr lr, [r8, #0x1c8]` just before the stamp check (0xC03C5C4C), so the print is made first and the date goes on top of it.
-  * `printfx`, in place, in one buffer:
+  * `printfx`, in place, in one buffer. White / Black: the inside of the frame through the print tables a word at a time, then the
+    frame. 35mm:
       1. shrink: every output pixel is a bilinear mix of four source pixels (8-bit weights), put through the aged-print tables
          (YLUT for Y, ULUT / VLUT for the U / V bytes) as it is written. The shrunk picture is written from the top-left corner
          forwards; each output pixel only reads source pixels at or after its own position, so nothing is overwritten before it is read;
       2. move the shrunk picture to the middle (rows and words copied from the end backwards, the move is towards higher addresses);
       3. paint the frame around it, and for 35mm the sprocket holes (rounded corners from a 32-step table).
-    Sizes: the frame is a share of the height on the top and bottom (FRAME), the picture keeps its shape, so the sides come out a
-    little wider than the top on a 4:3 photo. Divisions use a small shift-and-subtract `udiv` (all numerators < 2^28).
+    Sizes: the frame is a share of the height (FRAME); White / Black use it on all four sides, the 35mm picture keeps its shape, so its
+    sides come out wider than the film edge on a 4:3 photo. Divisions use a small shift-and-subtract `udiv` (all numerators < 2^28).
 Code and tables in the dead factory function CProductionModeSystemFunc 0xC0428EC0-0xC0429E24 (tools/liveness.py: no live caller).
 Tests: python tools/test_print.py (runs this machine code on small images against the Python model below).
 """
@@ -90,6 +92,10 @@ def geometry(w, h, mode):
     k = FRAME[mode][3]
     g = {'oy': thickness(h, k)}
     g['dh'] = dh = h - 2 * g['oy']
+    if mode != FILM:                                     # White / Black: cropped, the same border all round
+        g['ox'] = g['oy']
+        g['dw'] = w - 2 * g['ox']
+        return g
     g['dw'] = dw = (w * dh // h) & ~7
     g['ox'] = (w - dw) >> 1
     g['stepx'] = ((w - 1) << 16) // dw
@@ -119,7 +125,12 @@ def model(Y, UV, w, h, mode):
         t = a + ((b - a) * fx >> 8)
         u = c + ((d - c) * fx >> 8)
         return t + ((u - t) * fy >> 8)
-    for yy in range(dh):
+    for yy in range(dh if mode != FILM else 0):          # White / Black: aged where it lies
+        row = (oy + yy) * w + ox
+        for x in range(dw):
+            Y[row + x] = yl[Y0[row + x]]
+            UV[row + x] = (ul if x % 2 == 0 else vl)[UV0[row + x]]
+    for yy in range(dh if mode == FILM else 0):
         ya = yy * g['stepy']
         r0, fy = (ya >> 16) * w, (ya >> 8) & 255
         dst = (oy + yy) * w + ox
@@ -222,6 +233,28 @@ def scale(a, uv):
     a.b(LO, 'sc_row_' + n)
 
 
+def tint(a, uv):
+    """White / Black: the picture inside the frame (dw x dh at ox, oy) through the print tables where it lies, a word at a time
+    (Y: four Y bytes; U/V: U V U V, ox is a multiple of 4 so every word starts on a U)."""
+    n = 'uv' if uv else 'y'
+    a.w(ldr(R0, SP, F_OY), ldr(R1, SP, F_S), mul(R2, R1, R0), ldr(R3, SP, F_UVP if uv else F_YP), dp_r(ADD, R2, R3, R2))
+    a.w(ldr(R0, SP, F_OX), dp_r(ADD, R2, R2, R0), ldr(R4, SP, F_DH))                                  # r2 = first row, r4 = rows
+    a.lit(R7, PH_ULUT if uv else PH_YLUT)
+    a.w(add_i(R11, R7, 256) if uv else mov_r(R11, R7))                                                # r7 even bytes, r11 odd
+    a.label('ti_row_' + n)
+    a.w(mov_r(R5, R2), ldr(IP, SP, F_DW))
+    a.label('ti_w_' + n)
+    a.w(ldr(R0, R5, 0))
+    a.w(and_i(R8, R0, 255), ldrb_r(R8, R7, R8))
+    a.w(lsr_i(R9, R0, 8), and_i(R9, R9, 255), ldrb_r(R9, R11, R9), dp_r(ORR, R8, R8, R9, shift=0, amt=8))
+    a.w(lsr_i(R9, R0, 16), and_i(R9, R9, 255), ldrb_r(R9, R7, R9), dp_r(ORR, R8, R8, R9, shift=0, amt=16))
+    a.w(lsr_i(R9, R0, 24), ldrb_r(R9, R11, R9), dp_r(ORR, R8, R8, R9, shift=0, amt=24))
+    a.w(str_post(R8, R5), subs_i(IP, IP, 4))
+    a.b(NE, 'ti_w_' + n)
+    a.w(dp_r(ADD, R2, R2, R1), subs_i(R4, R4, 1))
+    a.b(NE, 'ti_row_' + n)
+
+
 def move(a, plane):
     """Move the shrunk dw x dh block from the top-left corner to (ox, oy), last row and last word first."""
     n = str(plane)
@@ -289,6 +322,15 @@ def code():
     a.w(str_(R9, SP, F_YCOL), str_(R2, SP, F_UVCOL))
     a.w(mul(R0, R5, R3), lsr_i(R0, R0, 10), add_i(R0, R0, 2), bic_i(R0, R0, 3), str_(R0, SP, F_OY))      # oy = frame
     a.w(dp_r(SUB, R1, R5, R0, shift=0, amt=1), str_(R1, SP, F_DH))                                    # dh = h - 2 oy
+    # White / Black crop: the same border all round painted over the photo's edges, the inside aged where it lies (no resampling)
+    a.w(ldr(R2, SP, F_MODE), cmp_i(R2, FILM))
+    a.b(EQ, 'pf_shrink')
+    a.w(str_(R0, SP, F_OX), dp_r(SUB, R2, R4, R0, shift=0, amt=1), str_(R2, SP, F_DW))               # ox = oy, dw = w - 2 ox
+    tint(a, False)
+    tint(a, True)
+    a.b(AL, 'pf_frame')
+    # 35mm: shrink the whole photo into the film frame
+    a.label('pf_shrink')
     a.w(mul(R0, R4, R1), mov_r(R10, R5))
     a.b(AL, 'udiv', link=True)
     a.w(bic_i(R0, R0, 7), str_(R0, SP, F_DW))                                                         # dw = (w dh / h) & ~7
@@ -308,6 +350,7 @@ def code():
     move(a, F_UVP)
 
     # frame: rows 0..oy, the side bars for oy..oy+dh, rows oy+dh..h
+    a.label('pf_frame')
     a.w(ldr(R6, SP, F_YP), ldr(R8, SP, F_UVP), ldr(R9, SP, F_YCOL), ldr(R1, SP, F_UVCOL), ldr(R4, SP, F_S), ldr(R7, SP, F_W))
     a.w(ldr(R0, SP, F_OY), mul(R5, R4, R0), str_(R5, SP, F_T0))                                       # end of the top band
     a.w(ldr(R3, SP, F_DH), dp_r(ADD, R0, R0, R3), mul(R5, R4, R0), str_(R5, SP, F_T1))                 # start of the bottom band
