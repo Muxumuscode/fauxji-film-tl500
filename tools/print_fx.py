@@ -1,7 +1,7 @@
 """PRINT: Sajin Genzo-style prints straight out of the camera, in every mode (build_fauxji.py, plain and --film).
 
-The Smart Filter menu item becomes "Print": Normal / White / Black / 35mm. Every print is aged (lifted blacks, softer highlights,
-faded and warmer colour) and framed, painted over the photo's edges (nothing is resized): White / Black, an 84 px border all round with
+The Smart Filter menu item becomes "Print": Normal / White / Black / 35mm. Every print gets a clean lab-scan tone (blacks just off
+black, whites just under paper white, colour left to the film look) and is framed, painted over the photo's edges (nothing is resized): White / Black, an 84 px border all round with
 "FAUXJIFILM <film>" in the bottom-right corner; 35mm, the FAUXJIFILM edge print: dark film edges top and bottom with sprocket holes,
 "FAUXJIFILM <film>" and the frame number in orange along the top, a bar code with "<n>A" along the bottom. The film name is the look
 the photo was taken with. Only the JPEG is printed; a RAW stays as it was. The setting is the camera's own, kept when switched off.
@@ -52,6 +52,24 @@ FILTER_PATCHES = [
     (0xC04CDCE8, 0xE59EE050, 0xE3A0E000),   #   ... does not clear UI field +0x104
     (0xC04D282C, 0xE59EE050, 0xE3A0E000),   #   ... does not clear UI field +0x2c
     (0xC04D13EC, 0xE59EE040, 0xE3A0E000),   # ldr lr, [lr, #0x40] -> mov lr, #0   Print is applied (and the menu refreshed) with a film look on
+]
+
+# FAUXJI73: the rest of Samsung's rules that tied Print / the film look to other settings or to the shooting mode
+NOP = 0xE1A00000
+UNLOCK_PATCHES = [
+    (0xC04D283C, 0xE59EE040, 0xE3A0E000),   # item 0x3a apply: a film look no longer switches UI +0x2c (face detection) off
+    (0xC04D1448, 0x1A000001, NOP),          # Print apply: no longer resets UI +0x38 when it is 2 or 3
+    (0xC04D14C8, 0x0A000013, 0xEA000013),   # Print apply: no longer forces UI +0x6c >= 3, +0x70 = 7, +0x7c = 0 (Miniature's movie rules)
+    (0xC04D0950, 0x2A000020, 0x2A00001A),   # film look on mode entry: modes 8+ load the saved look (was PROVIA)
+    (0xC04D0964, 0xC04D09D8, 0xC04D09C0),   #   ... mode 0
+    (0xC04D0968, 0xC04D09D8, 0xC04D09C0),   #   ... mode 1
+    (0xC04D0994, 0x1A000003, 0xEA000003),   #   ... mode 7 whatever system value 0x5d is
+    (0xC04D0A6C, 0xEA000019, 0xEA000013),   # Print on mode entry: every mode loads the saved Print (was Normal outside 2..5 / 7)
+    (0xC04D0A80, 0xEA000014, 0xEA00000E),   #   ... modes above 5
+    (0xC04D0A94, 0x1A000003, 0xEA000003),   #   ... mode 7 whatever system value 0x5d is
+    (0xC04D2CF8, 0xE58EC050, NOP),          # mode-change reset: Print is kept
+    (0xC04D2D2C, 0xE35E0001, 0xE35E00FF),   # mode-change reset: Bleach Bypass (stock Sketch) is kept
+    (0xC04D2D3C, 0xE35E0002, 0xE35E00FF),   #   ... Nostalgic Neg. (stock Defog) is kept
 ]
 
 WHITE, BLACK, FILM = 1, 2, 3
@@ -108,9 +126,12 @@ FONT = {
 }
 
 
-# the aged print: Y 0..255 -> lifted blacks, softer highlights; U and V: 82 % chroma, a little less blue and a little more red
-BLACK_LIFT, WHITE_TOP, MID_GAMMA = 18, 236, 0.93
-CHROMA, U_SHIFT, V_SHIFT = 0.82, -5, 6
+# the print's tone (FAUXJI73: a clean lab scan; FAUXJI69-72 aged it: blacks 18, whites 236, gamma 0.93, 82 % chroma, U -5, V +6,
+# which faded the film look a second time and left the photo greyer than its own frame): Y 0..255 -> blacks just off black, whites
+# just under the white border (242) and paper white; the colour is the film look's own, so the U / V pass is left out when its tables
+# change nothing (UV_PASS)
+BLACK_LIFT, WHITE_TOP, MID_GAMMA = 6, 248, 1.0
+CHROMA, U_SHIFT, V_SHIFT = 1.0, 0, 0
 
 
 def ylut():
@@ -119,6 +140,9 @@ def ylut():
 
 def uvlut(shift):
     return bytes(min(255, max(0, round(128 + (c - 128) * CHROMA + shift))) for c in range(256))
+
+
+UV_PASS = any(uvlut(k) != bytes(range(256)) for k in (U_SHIFT, V_SHIFT))
 
 
 def corner():
@@ -166,7 +190,7 @@ def model(Y, UV, w, h, mode, look=0, frame=1):
     yl, ul, vl = ylut(), uvlut(U_SHIFT), uvlut(V_SHIFT)
     g = geometry(w, h, mode)
     ox, oy, dw, dh, sx, sy = g['ox'], g['oy'], g['dw'], g['dh'], g['sx'], g['sy']
-    for yy in range(oy, oy + dh):                         # aged where it lies
+    for yy in range(oy, oy + dh):                         # the print's tone where it lies
         for x in range(ox, ox + dw):
             Y[yy * w + x] = yl[Y[yy * w + x]]
             UV[yy * w + x] = (ul if x % 2 == 0 else vl)[UV[yy * w + x]]
@@ -432,7 +456,8 @@ def code():
         a.w(mul(R0, kreg, R5), lsr_i(R0, R0, 20), cmp_i(R0, 0), mov_i(R0, 1, EQ), str_(R0, FP, F[slot]))
     a.w(dp_r(ADD, R0, R0, R0, shift=0, amt=3), str_(R0, FP, F['TH']))                                # th = 9 sy
     tint(a, False)
-    tint(a, True)
+    if UV_PASS:                                            # the U / V tables change nothing: skip the pass
+        tint(a, True)
 
     # frame: rows 0..oy, the side bars for oy..oy+dh, rows oy+dh..h
     a.w(ldr(R6, FP, F['YP']), ldr(R8, FP, F['UVP']), ldr(R9, FP, F['YCOL']), ldr(R1, FP, F['UVCOL']), ldr(R4, FP, F['S']),
@@ -719,7 +744,7 @@ def patch(d):
     d = bytearray(d)
     blob, lab = code()
     d[CODE_AT - B:CODE_AT - B + len(blob)] = blob
-    for site, stock, new in FILTER_PATCHES + [(HOOK_SITE, HOOK_STOCK, ui._b(HOOK_SITE, lab['printhook'], link=True))]:
+    for site, stock, new in FILTER_PATCHES + UNLOCK_PATCHES + [(HOOK_SITE, HOOK_STOCK, ui._b(HOOK_SITE, lab['printhook'], link=True))]:
         cur = struct.unpack_from('<I', d, site - B)[0]
         assert cur in (stock, new), (hex(site), hex(cur))
         struct.pack_into('<I', d, site - B, new)
@@ -728,6 +753,6 @@ def patch(d):
 
 # menu text: the item and its three options (SPID string ids), and the help lines that described the filters
 TEXT = {904: 'Print', 1323: 'Print', 906: 'White', 907: 'Black', 908: '35mm', 1317: 'Black', 1336: '35mm',
-        1287: 'Aged print, white border.', 1288: 'Aged print, white border.', 1302: 'Aged print, black border.',
-        1289: 'Aged print on a 35mm film strip.', 1290: 'Aged print on a 35mm film strip.', 1291: 'Aged print on a 35mm film strip.',
-        1292: 'Aged print on a 35mm film strip.'}
+        1287: 'Film print, white border.', 1288: 'Film print, white border.', 1302: 'Film print, black border.',
+        1289: 'Film print on a 35mm film strip.', 1290: 'Film print on a 35mm film strip.', 1291: 'Film print on a 35mm film strip.',
+        1292: 'Film print on a 35mm film strip.'}

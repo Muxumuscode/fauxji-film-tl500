@@ -200,7 +200,7 @@ def build_full():
     a.emit(0xE92D000F, 0xE3A00003)                 # push {r0-r3} ; mov r0,#3  (shooting mode)
     a.br(0xE, 'GET_SYSVAL', link=True)
     a.emit(0xE1A0C000, 0xE8BD000F)                 # mov ip,r0 ; pop {r0-r3}
-    a.emit(0xE35C0004)                             # cmp ip,#4
+    a.emit(0xE35C0005)                             # cmp ip,#5  (P 2, A 3, S 4, M 5; FAUXJI73 adds M)
     a.br(0x8, 'mkeep')                             # bhi: scenes, movie, smart auto ...
     a.emit(0xE35C0001)                             # cmp ip,#1  (auto)
     a.br(0x0, 'mkeep')
@@ -568,7 +568,7 @@ def build_lite():
     a.emit(0xE92D000F, 0xE3A00003)                 # push {r0-r3} ; mov r0,#3  (shooting mode)
     a.br(0xE, 'GET_SYSVAL', link=True)
     a.emit(0xE1A0C000, 0xE8BD000F)                 # mov ip,r0 ; pop {r0-r3}
-    a.emit(0xE35C0004)                             # cmp ip,#4
+    a.emit(0xE35C0005)                             # cmp ip,#5  (P 2, A 3, S 4, M 5; FAUXJI73 adds M)
     a.br(0x8, 'mkeep')                             # bhi: scenes, movie, smart auto ...
     a.emit(0xE35C0001)                             # cmp ip,#1  (auto)
     a.br(0x0, 'mkeep')

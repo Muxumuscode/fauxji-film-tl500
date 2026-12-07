@@ -10,9 +10,9 @@ Nothing of Samsung's is included in this repository.
 > trademarks. They are used here only to say which look each setting imitates.
 > **Flash at your own risk.** See [Safety](#safety) first. You are changing the software of a camera that is out of production.
 
-Current version: **TL-F72**, built on firmware **008264** only.
+Current version: **TL-F73**, built on firmware **008264** only.
 
-Film camera build (`--film`, see below): **TL-F72f**, same firmware.
+Film camera build (`--film`, see below): **TL-F73f**, same firmware.
 
 ## The main event: fixes that make the camera better to use
 
@@ -49,7 +49,7 @@ cartridges. The `--film` build uses them everywhere; the plain build still has t
 
 ## Film camera mode (new in v0.3, experimental)
 
-Build it with `python tools/build_fauxji.py <stock dir> <out dir> --film` (version label TL-F72f). The SCENE spot on the mode dial becomes a
+Build it with `python tools/build_fauxji.py <stock dir> <out dir> --film` (version label TL-F73f). The SCENE spot on the mode dial becomes a
 film camera:
 
 - It behaves like P: the 1/30 minimum shutter with auto ISO, open menus, and macro, flash and self-timer on the direction keys.
@@ -158,7 +158,7 @@ The bootloader files (`ONBL1.bin`, `ONBL2.bin`) and `FWUP` are copied unchanged.
    `DSC: FULL <current> -> <new>`). Start the update as Samsung's own firmware instructions for the TL500 describe.
 3. Do not switch the camera off or remove the battery until it finishes. Remove the card afterwards.
 
-The camera's version screen should now read **TL-F72** (or **TL-F72f** for the film camera build).
+The camera's version screen should now read **TL-F73** (or **TL-F73f** for the film camera build).
 
 ## Safety
 
