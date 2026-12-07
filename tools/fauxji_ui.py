@@ -77,6 +77,7 @@ FILM_KEY = 14
 # the live-view state's handler 0xC04C1F04 passes those to 0xC04BF54C (switch on id
 # < 0x19), in the same task as the key dispatcher. A hook on that call takes id 30.
 NAME_TIMER, NAME_MS = 30, 2000
+FILM_TIMER, FILM_GAP_MS = 33, 400          # FAUXJI75: the FILM SIM key rests 0.4 s after each change (timer 33 is free)
 TIMER_START, TIMER_CANCEL, TIMER_POST = 0xC048F3EC, 0xC048F37C, 0xC048F4E4
 TIMER_CALL = (0xC04C2188, 0xC04BF54C)
 ARM_NAME = KEYHOOK + 64
@@ -118,76 +119,104 @@ def _b(src, dst, cond=0xE, link=False):
 
 
 def film_routine():
+    """The FILM SIM key: the next favourite look, applied like the menu does. FAUXJI75: after each change the key rests for
+    FILM_GAP_MS (a flag set here, cleared by a one-shot OS timer, FILM_TIMER): the owner froze the camera once pressing it fast."""
     a = FILM_CODE
     EQ, NE = 0x0, 0x1
-    w = {}
-    pc = lambda k: a + 4 * k
-    code = [0xE92D4010,        # 0  push {r4, lr}
-            0xE5913000,        # 1  ldr r3,[r1]           event vtable
-            0xE2832010,        # 2  add r2,r3,#0x10
-            0xE592C004,        # 3  ldr ip,[r2,#4]
-            0xE1D230F0,        # 4  ldrsh r3,[r2]
-            0xE0810003,        # 5  add r0,r1,r3
-            0xE1A0E00F,        # 6  mov lr,pc
-            0xE1A0F00C,        # 7  mov pc,ip            "is this a press?" (as the stock handlers)
-            0xE3500001,        # 8  cmp r0,#1
-            None,              # 9  bne done
-            None,              # 10 ldr r3,=UI_CACHE
-            0xE5930040,        # 11 ldr r0,[r3,#0x40]   current Photo Style
-            None,              # 12 add r2,pc,#FAV
-            0xE3A01000,        # 13 mov r1,#0
-            0xE7D2C001,        # 14 loop: ldrb ip,[r2,r1]
-            0xE35C00FF,        # 15 cmp ip,#0xff
-            None,              # 16 beq first
-            0xE15C0000,        # 17 cmp ip,r0
-            None,              # 18 beq found
-            0xE2811001,        # 19 add r1,r1,#1
-            None,              # 20 b loop
-            0xE2811001,        # 21 found: add r1,r1,#1
-            0xE7D24001,        # 22 ldrb r4,[r2,r1]
-            0xE35400FF,        # 23 cmp r4,#0xff
-            None,              # 24 bne have
-            0xE5D24000,        # 25 first: ldrb r4,[r2]
-            0xE3A00041,        # 26 have: mov r0,#0x41
-            0xE1A01004,        # 27 mov r1,r4
-            None,              # 28 bl setUiValue
-            0xE3A00041,        # 29 mov r0,#0x41
-            0xE1A01004,        # 30 mov r1,r4
-            None,              # 31 bl apply
-            None,              # 32 bl refresh menu masks
-            0xE3A00042,        # 33 mov r0,#0x42
-            0xE3A01000,        # 34 mov r1,#0
-            None,              # 35 bl GUI event
-            0xE3A00041,        # 36 mov r0,#0x41
-            None,              # 37 bl notify1
-            0xE3A00041,        # 38 mov r0,#0x41
-            None,              # 39 bl notify2
-            0xE1A00004,        # 40 mov r0,r4
-            None,              # 41 bl arm_name: name shows until a key or 2 s
-            0xE1A00000,        # 42 nop
-            None,              # 43 bl redraw live-view icons
-            0xE1A00004,        # 44 mov r0,r4
-            None,              # 45 bl toast (look's name in the help-text box)
-            0xE3A00000,        # 46 done: mov r0,#0
-            0xE8BD8010]        # 47 pop {r4, pc}
-    lit, fav = pc(48), pc(49)
-    code[9] = _b(pc(9), pc(46), NE)
-    code[41] = _b(pc(41), ARM_NAME, link=True)
-    code[10] = 0xE59F3000 | (lit - (pc(10) + 8))
-    code[12] = 0xE28F2000 | (fav - (pc(12) + 8))
-    code[16] = _b(pc(16), pc(25), EQ)
-    code[18] = _b(pc(18), pc(21), EQ)
-    code[20] = _b(pc(20), pc(14))
-    code[24] = _b(pc(24), pc(26), NE)
-    code[28] = _b(pc(28), SET_UI, link=True)
-    code[31] = _b(pc(31), APPLY, link=True)
-    code[32] = _b(pc(32), REFRESH_MASKS, link=True)
-    code[35] = _b(pc(35), GUI_EVENT, link=True)
-    code[37] = _b(pc(37), NOTIFY1, link=True)
-    code[39] = _b(pc(39), NOTIFY2, link=True)
-    code[43] = _b(pc(43), DRAW_ICONS, link=True)
-    code[45] = _b(pc(45), TOAST_CODE, link=True)
-    out = b''.join(struct.pack('<I', x) for x in code) + struct.pack('<I', UI_CACHE)
+    code, labels, fix = [], {}, []
+
+    def emit(*ws):
+        code.extend(ws)
+
+    def label(n):
+        labels[n] = a + 4 * len(code)
+
+    def ref(kind, *args):                  # filled in once every label is known
+        fix.append((len(code), kind, args))
+        code.append(None)
+
+    emit(0xE92D4010,                       # push {r4, lr}
+         0xE5913000,                       # ldr r3,[r1]           event vtable
+         0xE2832010,                       # add r2,r3,#0x10
+         0xE592C004,                       # ldr ip,[r2,#4]
+         0xE1D230F0,                       # ldrsh r3,[r2]
+         0xE0810003,                       # add r0,r1,r3
+         0xE1A0E00F,                       # mov lr,pc
+         0xE1A0F00C,                       # mov pc,ip            "is this a press?" (as the stock handlers)
+         0xE3500001)                       # cmp r0,#1
+    ref('b', 'done', NE)                   # bne done
+    ref('ldr', 0, 'busy')                  # ldr r0,busy           still resting from the last change?
+    emit(0xE3500000)                       # cmp r0,#0
+    ref('b', 'done', NE)                   # bne done
+    emit(0xE3A00001)                       # mov r0,#1
+    ref('str', 0, 'busy')                  # str r0,busy
+    ref('ldr', 3, 'lit')                   # ldr r3,=UI_CACHE
+    emit(0xE5930040)                       # ldr r0,[r3,#0x40]    current Photo Style
+    ref('adr', 2, 'fav')                   # add r2,pc,#FAV
+    emit(0xE3A01000)                       # mov r1,#0
+    label('loop')
+    emit(0xE7D2C001,                       # ldrb ip,[r2,r1]
+         0xE35C00FF)                       # cmp ip,#0xff
+    ref('b', 'first', EQ)
+    emit(0xE15C0000)                       # cmp ip,r0
+    ref('b', 'found', EQ)
+    emit(0xE2811001)                       # add r1,r1,#1
+    ref('b', 'loop', 0xE)
+    label('found')
+    emit(0xE2811001,                       # add r1,r1,#1
+         0xE7D24001,                       # ldrb r4,[r2,r1]
+         0xE35400FF)                       # cmp r4,#0xff
+    ref('b', 'have', NE)
+    label('first')
+    emit(0xE5D24000)                       # ldrb r4,[r2]
+    label('have')
+    emit(0xE3A00041, 0xE1A01004)           # mov r0,#0x41 ; mov r1,r4
+    ref('bl', SET_UI)
+    emit(0xE3A00041, 0xE1A01004)           # mov r0,#0x41 ; mov r1,r4
+    ref('bl', APPLY)
+    ref('bl', REFRESH_MASKS)               # refresh menu masks
+    emit(0xE3A00042, 0xE3A01000)           # mov r0,#0x42 ; mov r1,#0
+    ref('bl', GUI_EVENT)
+    emit(0xE3A00041)
+    ref('bl', NOTIFY1)
+    emit(0xE3A00041)
+    ref('bl', NOTIFY2)
+    emit(0xE1A00004)                       # mov r0,r4
+    ref('bl', ARM_NAME)                    # name shows until a key or 2 s
+    ref('bl', DRAW_ICONS)                  # redraw live-view icons
+    emit(0xE1A00004)                       # mov r0,r4
+    ref('bl', TOAST_CODE)                  # toast (look's name in the help-text box)
+    emit(0xE3A00000 | FILM_TIMER,          # mov r0,#FILM_TIMER   the rest ends when this one-shot timer fires
+         0xE3A01E00 | (FILM_GAP_MS >> 4))  # mov r1,#FILM_GAP_MS
+    ref('adr', 2, 'rested')                # add r2,pc,#rested    callback
+    emit(0xE3A03000)                       # mov r3,#0
+    ref('bl', TIMER_START)
+    label('done')
+    emit(0xE3A00000,                       # mov r0,#0
+         0xE8BD8010)                       # pop {r4, pc}
+    label('rested')                        # timer callback: the key works again
+    emit(0xE3A00000)                       # mov r0,#0
+    ref('str', 0, 'busy')                  # str r0,busy
+    emit(0xE1A0F00E)                       # mov pc,lr
+    label('busy')
+    emit(0)
+    label('lit')
+    emit(UI_CACHE)
+    label('fav')
+    for k, kind, args in fix:
+        src = a + 4 * k
+        if kind == 'b':
+            code[k] = _b(src, labels[args[0]], args[1])
+        elif kind == 'bl':
+            code[k] = _b(src, args[0], link=True)
+        elif kind in ('ldr', 'str'):
+            code[k] = _ldr_pc(src, args[0], labels[args[1]], store=kind == 'str')
+        else:                                                            # adr: add rd,pc,#off (off < 1024, a multiple of 4)
+            off = labels[args[1]] - (src + 8)
+            assert 0 <= off < 1024 and off % 4 == 0
+            code[k] = 0xE28F0F00 | (args[0] << 12) | (off >> 2)
+    assert FILM_GAP_MS % 16 == 0 and FILM_GAP_MS >> 4 < 256
+    out = b''.join(struct.pack('<I', x) for x in code)
     out += bytes(FAVOURITES) + b'\xff'
     out += b'\0' * (-len(out) % 4)
     return out

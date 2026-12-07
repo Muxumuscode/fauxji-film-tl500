@@ -355,6 +355,16 @@ camera: which of the two name groups the menu shows, the time per shot (one bili
 the review / playback picture shows the frame, and where the film build's date stamp lands (it is placed on the full frame, so it may sit
 on the border).
 
+**FAUXJI75 (`TL-F75` / `TL-F75f`, 7 Dec 2026, built, NOT yet flashed): the AE-L film key rests 0.4 s after each change.** Owner (TL-F74,
+SAM_0990-1003 in A and M): every look now right with Print on (ACROS black and white, names and colours match), but once a press did not
+take and once the camera froze while the AE-L button was pressed fast (the clock then read 2010, so the battery came out). Each press runs
+the whole commit (setUiValue, apply, mask refresh, GUI event, both notifications, name pop-up, icon redraw, toast) and the image pipeline is
+reconfigured behind it, so presses in quick succession stack those up. `film_routine` (fauxji_ui, now built from labels) keeps a busy word:
+a press while it is set does nothing; after a change it starts OS timer 33 (FILM_TIMER, one-shot, 400 ms = FILM_GAP_MS) through the control
+timer service 0xC048F3EC with its own callback `rested`, which clears the word (no event is posted). The routine now fills its region
+exactly (256 bytes, 0xC0425FA0-0xC04260A0; the old nop between the name pop-up and the icon redraw is gone). Unknown until flashed: whether
+this stops the freeze (it may have another cause); if the timer never fired the key would stay dead until the camera is switched off and on.
+
 **FAUXJI74 (`TL-F74` / `TL-F74f`, 7 Dec 2026, built, NOT yet flashed): film looks work with Print on again.** Owner on TL-F73 (card
 SAM_0980-0989, all in M): every print was labelled and coloured PROVIA; picking ACROS with the AE-L button did not turn the screen black and
 white while Print was on, and worked in P and M with Print off (SAM_0979, TL-F71 in M with a 35mm print, was a proper ACROS). The only

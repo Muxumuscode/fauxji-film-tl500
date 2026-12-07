@@ -32,18 +32,19 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PATCHES = os.path.join(HERE, '..', 'patches')
 
 
-LABEL_AT, LABEL = 0x792493, b'TL-F74\0\0'          # version string the camera shows (8 bytes; stock 'TL500-U'). TL-F74 = film looks work with Print
+LABEL_AT, LABEL = 0x792493, b'TL-F75\0\0'          # version string the camera shows (8 bytes; stock 'TL500-U'). TL-F75 = the AE-L film key rests
+                                                   # 0.4 s after each change; TL-F74 = film looks work with Print
                                                    # on again (FAUXJI72's Print-apply change undone); TL-F73 = the other locks gone, clean
                                                    # print tone, menus unlocked in M; TL-F72 = Print no longer
                                                    # locked by a film look; TL-F71 = FAUXJI71 (35mm edge-print
                                                    # strip, film names on every print, Print icons, logger speed-up); TL-F70 = White / Black crop
-KNOWN_LABELS = (b'TL500-U\0', b'TL-F62\0\0', b'TL-F63\0\0', b'TL-F67\0\0', b'TL-F68\0\0', b'TL-F69\0\0', b'TL-F70\0\0', b'TL-F71\0\0', b'TL-F72\0\0', b'TL-F73\0\0', LABEL)  # what the label bytes may hold before it is set (stock, or the patch runs' older label)
+KNOWN_LABELS = (b'TL500-U\0', b'TL-F62\0\0', b'TL-F63\0\0', b'TL-F67\0\0', b'TL-F68\0\0', b'TL-F69\0\0', b'TL-F70\0\0', b'TL-F71\0\0', b'TL-F72\0\0', b'TL-F73\0\0', b'TL-F74\0\0', LABEL)  # what the label bytes may hold before it is set (stock, or the patch runs' older label)
 
 
 DIAG_LABEL = b'TL-D06\0\0'                      # --diag-keys build: key numbers, dial events, file-list finder (tools/diag_probe.py)
 
 
-FILM_LABEL = b'TL-F74f\0'                       # --film build: film camera mode (film_mode), EXIF names (film_exif), ratchet (film_sound), stamp (film_stamp)
+FILM_LABEL = b'TL-F75f\0'                       # --film build: film camera mode (film_mode), EXIF names (film_exif), ratchet (film_sound), stamp (film_stamp)
 
 
 def build_elf(stock, diag_keys=False, film=False):
