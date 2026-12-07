@@ -355,6 +355,12 @@ camera: which of the two name groups the menu shows, the time per shot (one bili
 the review / playback picture shows the frame, and where the film build's date stamp lands (it is placed on the full frame, so it may sit
 on the border).
 
+**FAUXJI72 (`TL-F72` / `TL-F72f`, 7 Dec 2026, built, NOT yet flashed): Print no longer locked by a film look.** On TL-F71 the owner
+picked a film look and could then not change Print. Samsung's Smart Filter apply 0xC04D13E0 returns at once when Photo Style (UI cache
++0x40) is set, before the menu refresh (0xC04DEADC), so the Print item looked stuck. Its first test `ldr lr, [lr, #0x40]` at 0xC04D13EC
+becomes `mov lr, #0` (print_fx.FILTER_PATCHES), the mirror of the 0xC04D1548 patch on the Photo Style side. Program diff vs TL-F71: that
+word and the labels.
+
 **FAUXJI71 (`TL-F71` / `TL-F71f`, 6 Dec 2026, built, NOT yet flashed): the FAUXJIFILM edge print, film names on every print, Print
 icons, logger speed-up.** Owner: liked the Kodak edge-print look (reference sheet of Kodak 35 mm frames), chose the thinner strip laid
 over the photo (no shrinking), FAUXJIFILM and the film name equally big, the bar code across the whole bottom edge, and the same name

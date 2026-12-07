@@ -51,6 +51,7 @@ FILTER_PATCHES = [
     (0xC04D1548, 0xE59EE050, 0xE3A0E000),   # ldr lr, [lr, #0x50] -> mov lr, #0   Photo Style (the film look) is applied
     (0xC04CDCE8, 0xE59EE050, 0xE3A0E000),   #   ... does not clear UI field +0x104
     (0xC04D282C, 0xE59EE050, 0xE3A0E000),   #   ... does not clear UI field +0x2c
+    (0xC04D13EC, 0xE59EE040, 0xE3A0E000),   # ldr lr, [lr, #0x40] -> mov lr, #0   Print is applied (and the menu refreshed) with a film look on
 ]
 
 WHITE, BLACK, FILM = 1, 2, 3
