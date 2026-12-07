@@ -2,7 +2,7 @@
 
     python tools/test_print.py
 
-Checks, for each print (white, black, instant) and for Normal: every Y and U/V byte against the model, nothing written outside the two
+Checks, for each print (white, black, 35mm) and for Normal: every Y and U/V byte against the model, nothing written outside the two
 planes, callee-saved registers and the stack restored, and the hook's own contract (r0-r3, ip as the capture code expects; lr = the
 capture flags word)."""
 import os, sys, struct, random
@@ -50,6 +50,11 @@ class CPU:
         buf, o = self._at(a)
         return struct.unpack_from('<I', buf, o)[0]
 
+    def wr8(self, a, v):
+        buf, o = self._at(a)
+        buf[o] = v & 0xFF
+        self.writes.append(a)
+
     def wr32(self, a, v):
         buf, o = self._at(a)
         struct.pack_into('<I', buf, o, v & M)
@@ -63,20 +68,21 @@ class CPU:
         v = pc + 8 if self.ri(op.reg) == 15 else self.r[self.ri(op.reg)]
         if op.shift.type == ARM_SFT_LSL: v = (v << op.shift.value) & M
         elif op.shift.type == ARM_SFT_LSR: v = v >> op.shift.value
+        elif op.shift.type == ARM_SFT_ASR: v = ((v - (1 << 32) if v >> 31 else v) >> op.shift.value) & M
         elif op.shift.type: raise Exception('shift %d' % op.shift.type)
         return v
 
     def cond(self, c):
         N, Z, C, V = self.N, self.Z, self.C, self.V
         return {ARM_CC_EQ: Z, ARM_CC_NE: not Z, ARM_CC_HS: C, ARM_CC_LO: not C, ARM_CC_HI: C and not Z, ARM_CC_LS: (not C) or Z,
-                ARM_CC_GE: N == V, ARM_CC_LT: N != V, ARM_CC_AL: 1, ARM_CC_INVALID: 1}[c]
+                ARM_CC_GE: N == V, ARM_CC_LT: N != V, ARM_CC_GT: (not Z) and N == V, ARM_CC_LE: Z or N != V, ARM_CC_AL: 1, ARM_CC_INVALID: 1}[c]
 
     def flags_sub(self, a, b):
         res = (a - b) & M
         self.N, self.Z, self.C, self.V = res >> 31, res == 0, a >= b, (((a ^ b) & (a ^ res)) >> 31) & 1
         return res
 
-    def run(self, entry, ret, limit=5_000_000):
+    def run(self, entry, ret, limit=20_000_000):
         self.r[15] = entry
         n = 0
         while self.r[15] != ret:
@@ -126,7 +132,7 @@ class CPU:
             elif m == ARM_INS_TST:
                 v = self.val(ops[0], pc) & self.val(ops[1], pc)
                 self.N, self.Z = v >> 31, v == 0
-            elif m in (ARM_INS_LDR, ARM_INS_LDRB, ARM_INS_STR):
+            elif m in (ARM_INS_LDR, ARM_INS_LDRB, ARM_INS_STR, ARM_INS_STRB):
                 mo = ops[1].mem
                 bv = pc + 8 if self.ri(mo.base) == 15 else self.r[self.ri(mo.base)]
                 post = len(ops) > 2
@@ -135,6 +141,8 @@ class CPU:
                 rd = self.ri(ops[0].reg)
                 if m == ARM_INS_STR:
                     self.wr32(a, self.r[rd])
+                elif m == ARM_INS_STRB:
+                    self.wr8(a, self.r[rd])
                 elif m == ARM_INS_LDRB:
                     self.r[rd] = self.rd8(a)
                 else:
@@ -229,18 +237,22 @@ def hook_case(value):
 
 if __name__ == '__main__':
     total = 0
-    for (w, h) in ((128, 256), (96, 200), (256, 128)):
-        for mode in (P.WHITE, P.BLACK, P.INSTANT):
+    NAME = {P.WHITE: 'white', P.BLACK: 'black', P.FILM: '35mm'}
+    for (w, h) in ((128, 128), (136, 160), (200, 128)):
+        for mode in (P.WHITE, P.BLACK, P.FILM):
             bad = case(w, h, mode, seed=w + h + mode)
             total += len(bad)
-            print('%3dx%-3d %-8s %s' % (w, h, {1: 'white', 2: 'black', 3: 'instant'}[mode], 'ok' if not bad else '; '.join(bad)))
+            print('%3dx%-3d %-8s %s' % (w, h, NAME[mode], 'ok' if not bad else '; '.join(bad)))
+    bad = case(400, 300, P.FILM, seed=7)                       # big enough for rounded hole corners (radius 4 px)
+    total += len(bad)
+    print('400x300 35mm     %s' % ('ok' if not bad else '; '.join(bad)))
     for v in (0, 1, 2, 3, 4, 200):
         bad = hook_case(v)
         total += len(bad)
         print('hook, Print value %3d   %s' % (v, 'ok' if not bad else '; '.join(bad)))
     # the frame sizes on a full-size photo
-    for mode in (P.WHITE, P.BLACK, P.INSTANT):
-        yc, uc, vc, ks, kb = P.FRAME[mode]
-        print('3648x2736 %-8s border %d px (sides/top), %d px (bottom)' % ({1: 'white', 2: 'black', 3: 'instant'}[mode],
-              P.thickness(2736, ks), P.thickness(2736, kb)))
+    for mode in (P.WHITE, P.BLACK, P.FILM):
+        g = P.geometry(3648, 2736, mode)
+        print('3648x2736 %-6s picture %dx%d (%.1f %%), frame %d px top/bottom, %d px sides' % (NAME[mode], g['dw'], g['dh'],
+              100.0 * g['dw'] / 3648, g['oy'], g['ox']) + ('' if mode != P.FILM else ', holes %dx%d every %d px' % (2 * g['hw2'], g['hh'], g['P'])))
     print('print code: bad', total)

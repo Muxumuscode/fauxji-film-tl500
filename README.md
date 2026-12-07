@@ -35,9 +35,10 @@ planned (see Coming up).
 - **Film looks.** Eleven Fuji-style looks in the Photo Style slots (PROVIA, ACROS, Classic Chrome, Classic Neg., Velvia, ASTIA, Eterna,
   Sepia and more): colour, tone curves and per-hue colour tuned for this sensor, in live view and in captured JPEGs.
 - **FILM SIM button.** The AE-L button menu gets a FILM SIM option that cycles your looks, with a film-canister icon and a name pop-up.
-- **Print.** The Smart Filter menu item is now Print: White, Black or Instant gives the JPEG an aged-print look (softer blacks and whites,
-  gentler warm colour) with a white border, a black border or an instant-photo frame with a wide bottom, so you can show the result on the
-  camera straight away. Works in every mode, with the film looks. The RAW file stays untouched.
+- **Print.** The Smart Filter menu item is now Print: White, Black or 35mm gives the JPEG an aged-print look (softer blacks and whites,
+  gentler warm colour) inside a white border, a black border or a black 35 mm film strip with sprocket holes, so you can show the result
+  on the camera straight away. The whole photo is shrunk to fit, nothing is cropped, and the frames look right whichever way you held the
+  camera. Works in every mode, with the film looks. The RAW file stays untouched.
 - **Fuji-style interface.** Flat white icons, and Fuji-style menus, shooting screen, mode dial, pop-ups, playback edit screens, boot
   screen, shutter sound and menu names (Image Quality, AE-L Button, Framing Guide and so on).
 

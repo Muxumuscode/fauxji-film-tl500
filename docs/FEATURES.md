@@ -335,20 +335,25 @@ in the camera; (3) a shot count by file count survives power-off, card swaps and
 
 **FILM28 (`TL-F65t`, 8 Nov 2026, NOT yet flashed): the ratchet fixed, the TL500 boot screen.** Owner (TL-F65r): no wind-on sound, with the sounds on. Cause: `film_sound.RATCHET` misread the stock player 0xC0476F3C. *0xC09B5380 is the volume SETTING (0 = Off .. 3), not a sound object, and 0xC01BC6B8(level) applies that level to the mixer (returns 0), it is not a 'still playing' test; the bytes *0xC09B5018 / *0xC09B501C are an audio route set by the mode code (0xC041C50C, 0xC0482260), used only to pick the output value passed to 0xC01BCA50, and the player plays whatever that value is. RATCHET returned when *0xC09B5018 was 0, which it is in shooting mode. Now it follows the player step by step: silent with the volume Off, else level applied, output value from the route (0 when the flag is clear), block played. Also (from reading 0xC01BCA50): its only stack argument is the sample rate; r2 is the stereo flag. Boot screen (TL-F65s): the original text ('original' taglines) with the model TL500, redrawn (`bootscreen.render_tl500`, lens aperture, red light leak; preview docs/images/film-mode/boot_tl500.jpg). Tests: `python tools/test_film.py` (bad 0, ratchet cases rewritten).
 
-**FAUXJI68 (`TL-F68` plain, `TL-F68f` with `--film`, 6 Dec 2026, built, NOT yet flashed): Print, aged prints with a border baked into the JPEG.**
-Owner: wants the Sajin Genzo result (aged, white / black border, instant) right in the JPEG to show friends on the camera, in any mode, and
-only if it lives in a menu (not the video button). The Smart Filter menu item (UI id 0x45, value at UI cache 0xC0D7F300 + 0x50: 0 Normal,
-1..3) becomes **Print**: Normal / White / Black / Instant (`tools/print_fx.py`). Its own effects are switched off: CapInfo 0x35 forced to 1
-(0xC04DB2C8), the miniature checks never fire (0xC04DB2D8, 0xC04DBF00), and the three reads that tied it to Photo Style (0xC04D1548,
-0xC04CDCE8, 0xC04D282C) read 0, so Print and the film looks work together. `printhook` (bl at 0xC03C5C4C in the capture code, before the date
-stamp, so the stamp lands on the print) calls `printfx` on the capture image (capture info + 0xA8, YUV 4:2:2 semi-planar): Y through a
-lifted-black / soft-white tone table, U/V through a chroma-0.82 warm-shift table, then the border painted in (white and black: 31/1024 of
-the height all round, 84 px at full size; instant: 41/1024 on the sides and top, 164/1024 at the bottom, 108 / 440 px). Code and tables
-1460 bytes at 0xC0428EC0 (dead factory code, free to 0xC0429E24). RAW files stay clean; the JPEG only. Menu text: strings 904 / 1323 Print,
-906-908 and 1317 / 1336 White / Black / Instant, help lines 1287-1302. Test: `python tools/test_print.py` (machine code against the Python
-model, hook keeps every register; bad 0). To check on the camera: which of the two name groups the menu shows, the time per shot (a
-full-frame pass over 15 MB), whether the review / playback picture shows the border, portrait shots (the border follows the sensor, so the
-instant's wide edge may land on the side of a portrait photo), and that playback's own Smart Filter edit names are acceptable as renamed.
+**FAUXJI68 (`TL-F68` plain, `TL-F68f` with `--film`, 6 Dec 2026, built, NOT yet flashed): Print, aged prints with a frame baked into the JPEG.**
+Owner: wants the Sajin Genzo result (aged print, white / black border) right in the JPEG to show friends on the camera, in any mode, and
+only if it lives in a menu (not the video button). Second round (owner): no cropping, shrink the photo to fit; and no instant frame, since
+the camera cannot tell portrait from landscape and the instant's wide bottom would often land on the side, so a black 35 mm film strip
+instead (orientation-free: sprocket holes along the long sides, like a real frame either way up).
+The Smart Filter menu item (UI id 0x45, value at UI cache 0xC0D7F300 + 0x50: 0 Normal, 1..3) becomes **Print**: Normal / White / Black /
+35mm (`tools/print_fx.py`). Its own effects are switched off: CapInfo 0x35 forced to 1 (0xC04DB2C8), the miniature checks never fire
+(0xC04DB2D8, 0xC04DBF00), and the three reads that tied it to Photo Style (0xC04D1548, 0xC04CDCE8, 0xC04D282C) read 0, so Print and the
+film looks work together. `printhook` (bl at 0xC03C5C4C in the capture code, before the date stamp, so the stamp lands on the print) calls
+`printfx` on the capture image (capture info + 0xA8, YUV 4:2:2 semi-planar), in place: bilinear shrink to the top-left corner through the
+aged-print tables (each output pixel reads only source pixels at or after it), a backwards move to the middle, then the frame. On
+3648x2736: White / Black keep 93.9 % (3424x2568), frame 84 px top and bottom, 112 px on the sides (the photo keeps its 4:3 shape);
+35mm keeps 74.8 % (2728x2048), film edge 344 px with 168x238 px holes every 406 px (35 mm proportions: pitch 4.75 mm, hole 1.98 x 2.79
+mm, rounded corners), 460 px black either side. Code and tables 2776 bytes at 0xC0428EC0 (dead factory code, free to 0xC0429E24).
+RAW files stay clean; the JPEG only. Menu text: strings 904 / 1323 Print, 906-908 and 1317 / 1336 White / Black / 35mm, help lines
+1287-1302. Test: `python tools/test_print.py` (machine code against the Python model, in-place shrink included; bad 0). To check on the
+camera: which of the two name groups the menu shows, the time per shot (one bilinear pass over both planes, probably 1-2 s), whether
+the review / playback picture shows the frame, and where the film build's date stamp lands (it is placed on the full frame, so it may sit
+on the border).
 
 **FAUXJI67 (`TL-F67` plain, `TL-F67f` with `--film`, 16 Nov 2026, flashed, owner: the M meter reads 0 now): the manual meter is zeroed on the -0.3 EV bias.**
 Owner: in M the meter needle sat at -0.3 for a correct exposure. The bias (AE_BIAS, through AeSystemEVCSetToAeEVCShift) moves the exposure in
