@@ -18,7 +18,7 @@ Put the five output files in the root of an SD card and power the camera on to f
 import hashlib, json, os, sys
 
 sys.path.insert(0, os.path.dirname(__file__))
-import print_fx, fauxji, fauxji_ui, fauxji_rot, fauxji_layout, fuji_menu, fuji_lv, spid_files, spid_strings, sounds, bootscreen, badges, fauxji_playback
+import print_fx, print_icons, speed, fauxji, fauxji_ui, fauxji_rot, fauxji_layout, fuji_menu, fuji_lv, spid_files, spid_strings, sounds, bootscreen, badges, fauxji_playback
 
 ELF, ROM = 'EX1-DSP-SR-008264.elf', 'SPID.Rom'
 STOCK_SHA256 = {
@@ -32,15 +32,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PATCHES = os.path.join(HERE, '..', 'patches')
 
 
-LABEL_AT, LABEL = 0x792493, b'TL-F70\0\0'          # version string the camera shows (8 bytes; stock 'TL500-U'). TL-F70 = FAUXJI70 (White / Black
-                                                   # prints crop with an even border); TL-F69 = Print framed on the photo's own size; TL-F68 = Print
-KNOWN_LABELS = (b'TL500-U\0', b'TL-F62\0\0', b'TL-F63\0\0', b'TL-F67\0\0', b'TL-F68\0\0', b'TL-F69\0\0', LABEL)  # what the label bytes may hold before it is set (stock, or the patch runs' older label)
+LABEL_AT, LABEL = 0x792493, b'TL-F71\0\0'          # version string the camera shows (8 bytes; stock 'TL500-U'). TL-F71 = FAUXJI71 (35mm edge-print
+                                                   # strip, film names on every print, Print icons, logger speed-up); TL-F70 = White / Black crop
+KNOWN_LABELS = (b'TL500-U\0', b'TL-F62\0\0', b'TL-F63\0\0', b'TL-F67\0\0', b'TL-F68\0\0', b'TL-F69\0\0', b'TL-F70\0\0', LABEL)  # what the label bytes may hold before it is set (stock, or the patch runs' older label)
 
 
 DIAG_LABEL = b'TL-D06\0\0'                      # --diag-keys build: key numbers, dial events, file-list finder (tools/diag_probe.py)
 
 
-FILM_LABEL = b'TL-F70f\0'                       # --film build: film camera mode (film_mode), EXIF names (film_exif), ratchet (film_sound), stamp (film_stamp)
+FILM_LABEL = b'TL-F71f\0'                       # --film build: film camera mode (film_mode), EXIF names (film_exif), ratchet (film_sound), stamp (film_stamp)
 
 
 def build_elf(stock, diag_keys=False, film=False):
@@ -53,6 +53,7 @@ def build_elf(stock, diag_keys=False, film=False):
         d[run['offset']:run['offset'] + len(b)] = b
     d = bytearray(sounds.patch_elf(fauxji_rot.patch(fauxji_ui.patch(fauxji.patch(bytes(d))))))
     d = bytearray(print_fx.patch(bytes(d)))                        # Print: the Smart Filter menu item bakes an aged print into the JPEG
+    d = bytearray(speed.patch(bytes(d)))                           # speed-ups in Samsung's code (the logger's dead 512-byte copy)
     label = LABEL
     if diag_keys:
         d = bytearray(fauxji_ui.patch_diag(bytes(d)))
@@ -93,7 +94,8 @@ def build_rom(stock, film=False):
     # FAUXJI film-simulation badges in place of Samsung's Photo Style icons, and the rest of the interface artwork: skin.bin is taken out
     # once, every artwork patch runs on it in turn, and it goes back in once
     rec, off, size, slot = spid_files.directory(d)['skin.bin']
-    k = fauxji_playback.patch_skin(fuji_lv.patch_skin(fuji_menu.patch_skin(fauxji_layout.patch_skin(badges.patch_skin(d[off:off + size])))))
+    # Print: the Smart Filter icons become white print / black print / 35mm strip (before fuji_lv, which flattens the live-view ones)
+    k = fauxji_playback.patch_skin(fuji_lv.patch_skin(fuji_menu.patch_skin(fauxji_layout.patch_skin(print_icons.patch_skin(badges.patch_skin(d[off:off + size]))))))
     if film:
         import film_mode
         k = badges.patch_cards(k, film_mode.CARD_IMAGE, film_mode.CARD_LOOK)          # cartridge cards in the picker

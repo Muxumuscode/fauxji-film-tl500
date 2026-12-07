@@ -105,20 +105,41 @@ class CPU:
             elif m == ARM_INS_POP:
                 for rg in sorted(self.ri(o.reg) for o in ops):
                     self.r[rg] = self.rd32(self.r[13]); self.r[13] += 4
-            elif m in (ARM_INS_MOV, ARM_INS_LSR, ARM_INS_LSL):
+            elif m in (ARM_INS_LDM, ARM_INS_STM):
+                base = self.ri(ops[0].reg)
+                a = self.r[base]
+                for o in ops[1:]:
+                    if m == ARM_INS_LDM:
+                        self.r[self.ri(o.reg)] = self.rd32(a)
+                    else:
+                        self.wr32(a, self.r[self.ri(o.reg)])
+                    a += 4
+                if '!' in i.op_str:
+                    self.r[base] = a & M
+            elif m in (ARM_INS_MOV, ARM_INS_LSR, ARM_INS_LSL, ARM_INS_ASR):
                 if m == ARM_INS_MOV:
                     v = self.val(ops[1], pc)
                 elif len(ops) == 3:
-                    v = (self.r[self.ri(ops[1].reg)] >> ops[2].imm) if m == ARM_INS_LSR else (self.r[self.ri(ops[1].reg)] << ops[2].imm) & M
+                    x = self.r[self.ri(ops[1].reg)]
+                    n = ops[2].imm if ops[2].type == ARM_OP_IMM else self.r[self.ri(ops[2].reg)] & 0xFF
+                    if m == ARM_INS_LSR:
+                        v = x >> n if n < 32 else 0
+                    elif m == ARM_INS_ASR:
+                        v = ((x - (1 << 32) if x >> 31 else x) >> n) & M
+                    else:
+                        v = (x << n) & M
                 else:
                     v = self.val(ops[1], pc)
                 if i.update_flags:
                     self.N, self.Z = v >> 31, v == 0
                 self.r[self.ri(ops[0].reg)] = v
-            elif m in (ARM_INS_ADD, ARM_INS_SUB, ARM_INS_AND, ARM_INS_ORR, ARM_INS_BIC):
-                a_, b_ = self.val(ops[1], pc), self.val(ops[2], pc)
+            elif m in (ARM_INS_ADD, ARM_INS_SUB, ARM_INS_AND, ARM_INS_ORR, ARM_INS_BIC, ARM_INS_RSB):
+                if len(ops) == 2:
+                    a_, b_ = self.r[self.ri(ops[0].reg)], self.val(ops[1], pc)
+                else:
+                    a_, b_ = self.val(ops[1], pc), self.val(ops[2], pc)
                 v = {ARM_INS_ADD: (a_ + b_) & M, ARM_INS_SUB: (a_ - b_) & M, ARM_INS_AND: a_ & b_, ARM_INS_ORR: a_ | b_,
-                     ARM_INS_BIC: a_ & ~b_ & M}[m]
+                     ARM_INS_BIC: a_ & ~b_ & M, ARM_INS_RSB: (b_ - a_) & M}[m]
                 if i.update_flags:
                     if m == ARM_INS_SUB:
                         self.flags_sub(a_, b_)
@@ -157,7 +178,7 @@ class CPU:
                 raise Exception('unsupported %s %s at %x' % (i.mnemonic, i.op_str, pc))
 
 
-def case(w, h, mode, seed=1, S=None, R=None, x0=0, y0=0, expect_print=True):
+def case(w, h, mode, seed=1, S=None, R=None, x0=0, y0=0, expect_print=True, look=0, count=0):
     """The photo is a w x h window at (x0, y0) of an S-byte-row, R-row buffer (the camera: 3648 x 2736 in 3840 x 2756)."""
     S = S or w
     R = R or h
@@ -176,6 +197,9 @@ def case(w, h, mode, seed=1, S=None, R=None, x0=0, y0=0, expect_print=True):
     c.mem[UVb - c.base:UVb - c.base + S * R] = UVall
     for off, v in ((0, S), (4, R), (8, w), (0xC, x0), (0x10, h), (0x14, y0), (0x18, Yb), (0x28, 2)):
         c.wr32(img + off, v)
+    uic = c.add(P.UI_CACHE, 0x200)                             # the film look (PHOTO STYLE) the name is taken from
+    struct.pack_into('<I', uic, 0x40, look)
+    c.wr32(lab['CNT'], count)                                  # 35mm prints so far (the frame number is count % 36 + 1)
     c.writes.clear()
     # call printfx directly with the mode, then check the hook's own path separately
     c.r[:13] = [0xA0 + k for k in range(13)]
@@ -190,7 +214,7 @@ def case(w, h, mode, seed=1, S=None, R=None, x0=0, y0=0, expect_print=True):
     # the model works on the window as its own w x h image; everything outside the window must stay as it was
     if expect_print:
         Ywin, UVwin = (bytearray(b''.join(bytes(p[(y0 + y) * S + x0:(y0 + y) * S + x0 + w]) for y in range(h))) for p in (Yall, UVall))
-        P.model(Ywin, UVwin, w, h, mode)
+        P.model(Ywin, UVwin, w, h, mode, look=look, frame=count % P.FRAMES + 1)
         for plane, win in ((Yall, Ywin), (UVall, UVwin)):
             for y in range(h):
                 plane[(y0 + y) * S + x0:(y0 + y) * S + x0 + w] = win[y * w:(y + 1) * w]
@@ -198,7 +222,8 @@ def case(w, h, mode, seed=1, S=None, R=None, x0=0, y0=0, expect_print=True):
     gotUV = c.mem[UVb - c.base:UVb - c.base + S * R]
     if gotY != Yall: bad.append('Y differs at %d bytes' % sum(a != b for a, b in zip(gotY, Yall)))
     if gotUV != UVall: bad.append('UV differs at %d bytes' % sum(a != b for a, b in zip(gotUV, UVall)))
-    stray = [a for a in c.writes if not (Yb <= a < UVb + S * R) and not (P.CODE_AT + 0x3E000 <= a < P.CODE_AT + 0x3F000)]
+    stray = [a for a in c.writes if not (Yb <= a < UVb + S * R) and not (P.CODE_AT + 0x3E000 <= a < P.CODE_AT + 0x3F000)
+             and not (lab['CNT'] <= a < lab['YLUT'])]
     if stray: bad.append('%d writes outside the planes and the stack, first %x' % (len(stray), stray[0]))
     return bad
 
@@ -249,9 +274,15 @@ if __name__ == '__main__':
             bad = case(w, h, mode, seed=w + h + mode)
             total += len(bad)
             print('%3dx%-3d %-8s %s' % (w, h, NAME[mode], 'ok' if not bad else '; '.join(bad)))
-    bad = case(400, 300, P.FILM, seed=7)                       # big enough for rounded hole corners (radius 4 px)
-    total += len(bad)
-    print('400x300 35mm     %s' % ('ok' if not bad else '; '.join(bad)))
+    # big enough for rounded hole corners and two-pixel text; film names and frame numbers (9 -> 10, 36 -> 1), a look out of range
+    for (w, h, look, count) in ((400, 300, 6, 9), (512, 384, 1, 35), (400, 300, 99, 0), (640, 480, 2, 20)):
+        bad = case(w, h, P.FILM, seed=7 + look, look=look, count=count)
+        total += len(bad)
+        print('%dx%d 35mm, look %d, frame %d  %s' % (w, h, look, count % P.FRAMES + 1, 'ok' if not bad else '; '.join(bad)))
+    for mode in (P.WHITE, P.BLACK):
+        bad = case(640, 480, mode, seed=11, look=6)
+        total += len(bad)
+        print('640x480 %s, CLASSIC CHROME  %s' % (NAME[mode], 'ok' if not bad else '; '.join(bad)))
     # the camera's layout: the photo is a window of a wider (and taller) buffer; at 0,0 like a full-size photo, and moved (digital zoom)
     for (w, h, S, R, x0, y0) in ((192, 144, 208, 152, 0, 0), (160, 128, 216, 140, 28, 6)):
         for mode in (P.WHITE, P.FILM):

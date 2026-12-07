@@ -355,6 +355,26 @@ camera: which of the two name groups the menu shows, the time per shot (one bili
 the review / playback picture shows the frame, and where the film build's date stamp lands (it is placed on the full frame, so it may sit
 on the border).
 
+**FAUXJI71 (`TL-F71` / `TL-F71f`, 6 Dec 2026, built, NOT yet flashed): the FAUXJIFILM edge print, film names on every print, Print
+icons, logger speed-up.** Owner: liked the Kodak edge-print look (reference sheet of Kodak 35 mm frames), chose the thinner strip laid
+over the photo (no shrinking), FAUXJIFILM and the film name equally big, the bar code across the whole bottom edge, and the same name
+in the corner of the White / Black borders; the Smart Filter icons (miniature, vignetting, fish-eye) should show the prints.
+*35mm:* overlay, film edges 240 px (90/1024 of h) top and bottom, 40 px frame gaps at the sides; picture 3568x2256 (82 % of the height).
+Dark sprocket holes (Y 0x19 on 0x0B film), wider than tall as on real film: 164x117 px every 283 px, rounded, 21 px from the picture.
+Edge print in film orange (255,170,40 = Y 181, U 49, V 181), a 5x9 bold condensed pixel font (`FONT`, 33 glyphs) drawn in 7x9 px
+blocks: top edge "<n>   FAUXJIFILM  <FILM>   <n>", bottom edge "<n> > bars <n>A bars" (long / short bars from `BARS`, 26 px pitch).
+The film name follows the look at the shot (PHOTO STYLE, UI cache + 0x40, `LOOK_NAMES` in film_exif's order). The frame number counts
+1..36 over the 35mm prints since power on (a word in the Print data; the camera's file number is deep in the DCF code, not found yet).
+*White / Black:* "FAUXJIFILM <FILM>" in 4x5 px blocks in the bottom-right corner of the 84 px border (dark grey on white, orange on black).
+*Speed:* no resampling anywhere now (the shrink, move and bilinear code are gone); the aged-colour pass reads and writes two words at a
+time (ldm / stm); `tools/speed.py`: the logger 0xC014B968 skips its dead 2 x 256-byte byte copy (one branch at 0xC014B984).
+*Space:* Print grew to 4587 bytes; the region now runs to 0xC042A49C over five more dead factory functions after
+CProductionModeSystemFunc (no data-referenced ancestor; callers only in the factory dispatcher; the 0xC0843FF8.. words are unwind entries).
+*Icons* (`tools/print_icons.py`): skin images 86 / 85 / 84 (115 px), 425 / 428 / 427 (64 px, flattened by fuji_lv like the other
+live-view icons) and 432 / 431 / 430 (faded) become white print / black print / film strip; Normal keeps the OFF camera (106 / 426 / 429).
+Tests: `python tools/test_print.py` (film names, frame 9 -> 10 and 36 -> 1, a look out of range, windows; bad 0), test_film bad 0.
+To check on the camera: the menu icons, the time per shot, the lettering size and placement, the name changing with the look.
+
 **FAUXJI70 (`TL-F70` / `TL-F70f`, 6 Dec 2026, built, NOT yet flashed): White / Black crop instead of shrinking.** Owner: fine with
 losing ~6 % to the frame if shrinking is slow. White / Black now paint an even 84 px border (31/1024 of the height) on all four sides over
 the photo's edges and put the inside through the print tables where it lies, a word at a time (`tint`): one uncached read and write per
