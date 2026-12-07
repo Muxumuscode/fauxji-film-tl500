@@ -355,6 +355,14 @@ camera: which of the two name groups the menu shows, the time per shot (one bili
 the review / playback picture shows the frame, and where the film build's date stamp lands (it is placed on the full frame, so it may sit
 on the border).
 
+**FAUXJI74 (`TL-F74` / `TL-F74f`, 7 Dec 2026, built, NOT yet flashed): film looks work with Print on again.** Owner on TL-F73 (card
+SAM_0980-0989, all in M): every print was labelled and coloured PROVIA; picking ACROS with the AE-L button did not turn the screen black and
+white while Print was on, and worked in P and M with Print off (SAM_0979, TL-F71 in M with a 35mm print, was a proper ACROS). The only
+TL-F72/F73 change that needs Print on is FAUXJI72's: Print's apply 0xC04D13E0 ran its whole body with a film look set (0xC04D13EC `ldr lr,
+[lr, #0x40]` -> `mov lr, #0`); Samsung skips it then, and with it running the look was lost. Back to stock. The Print lock the owner
+reported on TL-F71 was most likely Samsung's option masks in M (the owner shoots in M, exposure program 1), which FAUXJI73's unlock now
+covers; to check on the camera: a film look on, Print still changeable in M and P. Program diff vs TL-F73: that word and the labels.
+
 **FAUXJI73 (`TL-F73` / `TL-F73f`, 7 Dec 2026, built, NOT yet flashed): no more locks around Print and the film look; clean print tone.**
 Owner: every feature should work in every mode, and the aged print looked too old. (1) A scan of every UI-cache test and forced write in the
 settings module (0xC04CD000-0xC04E0000, 178 sites) found these still live in TL-F72, now patched (print_fx.UNLOCK_PATCHES): item 0x3a's

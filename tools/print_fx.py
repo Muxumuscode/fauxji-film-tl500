@@ -51,8 +51,11 @@ FILTER_PATCHES = [
     (0xC04D1548, 0xE59EE050, 0xE3A0E000),   # ldr lr, [lr, #0x50] -> mov lr, #0   Photo Style (the film look) is applied
     (0xC04CDCE8, 0xE59EE050, 0xE3A0E000),   #   ... does not clear UI field +0x104
     (0xC04D282C, 0xE59EE050, 0xE3A0E000),   #   ... does not clear UI field +0x2c
-    (0xC04D13EC, 0xE59EE040, 0xE3A0E000),   # ldr lr, [lr, #0x40] -> mov lr, #0   Print is applied (and the menu refreshed) with a film look on
 ]
+# (FAUXJI72 also made Print's apply 0xC04D13E0 run with a film look on, `ldr lr, [lr, #0x40]` at 0xC04D13EC -> `mov lr, #0`. Owner on
+#  TL-F73: with Print on, the AE-L button's ACROS no longer turned the screen black and white and the photos came out PROVIA; with
+#  Print off it worked. Samsung skips that apply with a Photo Style set for a reason, so FAUXJI74 leaves it stock. The Print lock the
+#  owner hit was in M, which kept Samsung's option masks until FAUXJI73's unlock covered M.)
 
 # FAUXJI73: the rest of Samsung's rules that tied Print / the film look to other settings or to the shooting mode
 NOP = 0xE1A00000
