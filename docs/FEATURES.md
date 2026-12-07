@@ -355,6 +355,20 @@ camera: which of the two name groups the menu shows, the time per shot (one bili
 the review / playback picture shows the frame, and where the film build's date stamp lands (it is placed on the full frame, so it may sit
 on the border).
 
+**FAUXJI73 (`TL-F73` / `TL-F73f`, 7 Dec 2026, built, NOT yet flashed): no more locks around Print and the film look; clean print tone.**
+Owner: every feature should work in every mode, and the aged print looked too old. (1) A scan of every UI-cache test and forced write in the
+settings module (0xC04CD000-0xC04E0000, 178 sites) found these still live in TL-F72, now patched (print_fx.UNLOCK_PATCHES): item 0x3a's
+apply 0xC04D2820 switched UI +0x2c off with any film look (0xC04D283C, probably face detection: five values); Print's apply 0xC04D13E0 reset
++0x38 when 2 / 3 (0xC04D1448) and forced Miniature's movie rules, +0x6c >= 3, +0x70 = 7, +0x7c = 0 (likely movie size, speed, sound;
+0xC04D14C8, now always the value-0 path); the mode-entry loaders set the film look to PROVIA in modes 0, 1, 8+ and with system value 0x5d in
+mode 7 (0xC04D0934: table and bound now load the saved look) and Print to Normal outside modes 2-5 / 7 (0xC04D0A34: every mode loads the
+saved Print); the reset path 0xC04D2CD8 of item 0x30's apply cleared Print and set looks 1 / 2 (stock Sketch / Defog) to PROVIA (0xC04D2CF8,
+0xC04D2D2C, 0xC04D2D3C). (2) The option-mask unlock (fauxji_rot `unlock`) now covers M (mode 5): `cmp ip,#5`. Smart Auto, movie and scenes
+keep Samsung's option masks (options there may not be valid in that mode). (3) The print tone: blacks 6, whites 248, gamma 1, full colour,
+no shift (was 18 / 236 / 0.93 / 82 % / U -5 V +6, which faded the film look a second time and left the photo greyer than its own frame); the
+U / V pass is skipped when its tables are identity (UV_PASS), so Print does one pass less. Help text: 'Film print ...'. Tests: test_print,
+test_film, test_sky, test_diag, test_meter, test_film_layout bad 0.
+
 **FAUXJI72 (`TL-F72` / `TL-F72f`, 7 Dec 2026, built, NOT yet flashed): Print no longer locked by a film look.** On TL-F71 the owner
 picked a film look and could then not change Print. Samsung's Smart Filter apply 0xC04D13E0 returns at once when Photo Style (UI cache
 +0x40) is set, before the menu refresh (0xC04DEADC), so the Print item looked stuck. Its first test `ldr lr, [lr, #0x40]` at 0xC04D13EC
