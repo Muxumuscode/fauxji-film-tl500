@@ -51,11 +51,14 @@ on the PC side only.
 
 1. **Never test on your main camera.** Every flash happens on a separate,
    sacrificial body you would not miss if it bricked.
-2. **Never modify the boot loaders (ONBL1 / ONBL2) in early tests.** As long as the
-   boot loader stays Samsung-original and intact, it can always re-load a fresh
-   main program from an SD card. The boot loader is the lifeline; leave it alone
-   and a bad main program is recoverable. Modifying the boot loader is the one
-   change that can truly brick the camera — that comes much later, if ever.
+2. **Never modify the boot loaders (ONBL1 / ONBL2).** But do not count on them
+   to save you: **they contain no updater.** The SD-card update is run by the main
+   program itself, late in start-up (after live view, the screen and the card
+   mount), and only with a full battery. A main program that hangs before that
+   point cannot be re-flashed from the card. This is how TL-F76 bricked the
+   author's camera on 7 Dec 2026; see docs/BRICK-WARNING.md. Treat changes to start-up
+   code and to image-processor tables (noise reduction and the other live-view
+   register tables) as able to brick the camera, and make one such change per flash.
 3. **Never cut power during a flash.** Full battery only. Samsung's own guide warns
    a power loss mid-flash can need mainboard repair.
 
@@ -106,10 +109,12 @@ Risk: low — this is the manufacturer's own supported update.
 Confirm, in writing, how we rescue a camera that won't boot — before we ever make
 one that might not:
 
-1. **SD re-flash (primary):** because we never touch the boot loader, a bad main
-   program should still let the intact boot loader re-run the official update from
-   an SD card. Confirm the camera still reaches the update screen with a bad main
-   image (we may deliberately induce a mild failure to test this).
+1. **SD re-flash (primary, LIMITED):** only works if the main program gets
+   through start-up far enough to run its updater (after live view, the screen and
+   the card mount, with a full battery). It does **not** help with a build that
+   hangs earlier: the boot loaders have no updater. (Found the hard way with
+   TL-F76, 7 Dec 2026. The plan said to confirm this path before flashing modified
+   builds; that step was skipped, and that was the mistake.)
 2. **USB / mask-ROM recovery (secondary):** research whether this chip family
    (DRIMe III) has a built-in USB download mode reachable by a button combo
    (forums mention a hidden USB port and a multi-button trick on the EX1). Document

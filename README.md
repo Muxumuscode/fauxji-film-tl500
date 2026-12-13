@@ -10,6 +10,11 @@ Nothing of Samsung's is included in this repository.
 > trademarks. They are used here only to say which look each setting imitates.
 > **Flash at your own risk.** See [Safety](#safety) first. You are changing the software of a camera that is out of production.
 
+> **Project paused (December 2026). The author's camera was bricked by an experimental build (TL-F76).** The builds here stop at
+> TL-F75 / TL-F75f, the last ones that worked on the camera. **Read [docs/BRICK-WARNING.md](docs/BRICK-WARNING.md) before you change
+> anything:** on the TL500 the SD-card re-flash only works if the main program starts up far enough, so a bad build can lock
+> you out. Work will continue once the author gets another camera (hunting for a cheap one).
+
 Current version: **TL-F75**, built on firmware **008264** only.
 
 Film camera build (`--film`, see below): **TL-F75f**, same firmware.
@@ -162,14 +167,18 @@ The camera's version screen should now read **TL-F75** (or **TL-F75f** for the f
 
 ## Safety
 
-- This changes the camera's main program and its resources. It does **not** change the bootloader. The author has flashed
-  dozens of builds on one camera without a brick, and going back by flashing Samsung's official files was tried and works.
-  That is one person's experience, not a guarantee. If a build misbehaves, put the official files on the card and flash them again.
+- This changes the camera's main program and its resources. It does **not** change the bootloader. The author flashed dozens
+  of builds (TL-F62 to TL-F75) on one camera without trouble, and going back by flashing Samsung's official files worked.
+- **But the next experimental build, TL-F76, bricked that camera.** The SD-card updater is part of the main program and runs
+  late in start-up, so a build that hangs before live view cannot be re-flashed from the card; it needs a NAND / JTAG repair.
+  TL-F76 is not in this repository. [docs/BRICK-WARNING.md](docs/BRICK-WARNING.md) lists what it changed and what not to touch
+  (image-processor tables such as noise reduction, start-up code, the boot loaders).
+- If a build misbehaves but the camera still starts, put the official files on the card (full battery) and flash them again.
 - Everything here was found by reading the firmware. Several spots are best-effort and verified only on one camera. Expect
   rough edges and report them.
 - The patch routines check that the bytes they change are what they expect, so a wrong firmware version stops the build
   instead of producing something odd.
-- Read [docs/TEST-PLAN.md](docs/TEST-PLAN.md) for the cautious way to approach this, including recovery paths.
+- Read [docs/TEST-PLAN.md](docs/TEST-PLAN.md) for the cautious way to approach this, including recovery paths and their limits.
 
 ## For developers
 

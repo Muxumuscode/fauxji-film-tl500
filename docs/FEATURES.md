@@ -11,6 +11,8 @@ Risk: how likely the camera fights us (unknown code paths, timing, crashes).
 
 ## Resume guide (read this first in a new session)
 
+**STATUS (Dec 2026): PAUSED, CAMERA BRICKED.** FAUXJI76 (TL-F76f: grain / vignette / halation code, noise-reduction table 0xC09AFD84 lowered, quiet Shutter 2) froze the camera at start-up on 7 Dec 2026 (lens starts, screen black). The SD-card updater lives in the main program and runs only after live view, so the card could not rescue it. The last working build is FAUXJI75 / TL-F75(f); that is what the tools build. Read `docs/BRICK-WARNING.md` before any new flash. Work resumes when the owner gets another camera.
+
 **Project:** Fuji-style firmware mod for the Samsung TL500 (EX1), firmware 008264.
 Maintainer notes: explain things in plain language; never redistribute Samsung firmware (share only tools and
 patches); the person who owns the camera does the flashing.
