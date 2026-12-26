@@ -180,6 +180,12 @@ The camera's version screen should now read **TL-F75** (or **TL-F75f** for the f
   instead of producing something odd.
 - Read [docs/TEST-PLAN.md](docs/TEST-PLAN.md) for the cautious way to approach this, including recovery paths and their limits.
 
+## Works with
+
+- **[Sajin Genzō](https://github.com/Muxumuscode/sajin-genzo)**: the desktop app that develops this camera's film rolls, and photos from any other camera.
+
+Everything else I'm building is on [projects.maxmetrics.org](https://projects.maxmetrics.org).
+
 ## For developers
 
 - `tools/build_fauxji.py`: the build. `tools/fauxji.py` (looks, exposure), `tools/fauxji_ui.py` (FILM SIM button, pop-ups),
