@@ -180,6 +180,15 @@ The camera's version screen should now read **TL-F75** (or **TL-F75f** for the f
   instead of producing something odd.
 - Read [docs/TEST-PLAN.md](docs/TEST-PLAN.md) for the cautious way to approach this, including recovery paths and their limits.
 
+## How it's tested
+
+A camera is not a phone: a bad build can lock you out for good. So the new machine code runs on a PC first, in a tiny ARM interpreter written for this
+project (1,500 cases for the tilt-tag code alone), and the film-mode, print and light-meter code have checks of their own. Then builds were tried on the
+author's one camera. [docs/TEST-PLAN.md](docs/TEST-PLAN.md) describes the careful order to do that in.
+
+Testing lowers the risk; it does not remove it. Build TL-F76 bricked that camera, and [docs/BRICK-WARNING.md](docs/BRICK-WARNING.md) explains how,
+so that yours does not follow.
+
 ## Works with
 
 - **[Sajin Genzō](https://github.com/Muxumuscode/sajin-genzo)**: the desktop app that develops this camera's film rolls, and photos from any other camera.
